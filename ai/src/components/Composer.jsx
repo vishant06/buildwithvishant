@@ -2,9 +2,16 @@ import { ArrowUp } from 'lucide-react';
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 
 // Auto-growing message box. Enter sends, Shift+Enter adds a line, IME composition is respected.
-const Composer = forwardRef(function Composer({ value, onChange, onSend, disabled, loading, placeholder, hint }, ref) {
+// The parent keeps ONE instance mounted for the whole session (see Assistant.jsx), so the textarea element
+// is never re-created and can keep focus between messages.
+const Composer = forwardRef(function Composer({ value, onChange, onSend, onFocusChange, disabled, loading, placeholder, hint }, ref) {
   const box = useRef(null);
-  useImperativeHandle(ref, () => ({ focus: () => box.current?.focus() }));
+  const form = useRef(null);
+  useImperativeHandle(ref, () => ({
+    focus: () => box.current?.focus({ preventScroll: true }),
+    isFocused: () => document.activeElement === box.current,
+    contains: (node) => Boolean(node && form.current?.contains(node)),
+  }));
 
   useEffect(() => {
     const element = box.current;
@@ -15,7 +22,7 @@ const Composer = forwardRef(function Composer({ value, onChange, onSend, disable
 
   const canSend = !disabled && !loading && value.trim().length > 0;
   return (
-    <form className="ai-composer" onSubmit={(event) => { event.preventDefault(); if (canSend) onSend(); }}>
+    <form ref={form} className="ai-composer" onSubmit={(event) => { event.preventDefault(); if (canSend) onSend(); }}>
       <div className="ai-composer-box">
         <textarea
           ref={box}
@@ -28,12 +35,20 @@ const Composer = forwardRef(function Composer({ value, onChange, onSend, disable
               if (canSend) onSend();
             }
           }}
+          onFocus={() => onFocusChange?.(true)}
+          onBlur={() => onFocusChange?.(false)}
           placeholder={placeholder}
           aria-label="Message the assistant"
           disabled={disabled}
           maxLength={8000}
         />
-        <button type="submit" className="ai-send" disabled={!canSend} aria-label={loading ? 'Waiting for the reply' : 'Send message'}>
+        <button
+          type="submit"
+          className="ai-send"
+          // Pressing the button must not move focus to it: it becomes disabled right after sending, and a focused
+          // disabled button drops focus to <body>. Keeping focus in the textarea also keeps the phone keyboard open.
+          onMouseDown={(event) => event.preventDefault()}
+          disabled={!canSend} aria-label={loading ? 'Waiting for the reply' : 'Send message'}>
           <ArrowUp size={18} />
         </button>
       </div>

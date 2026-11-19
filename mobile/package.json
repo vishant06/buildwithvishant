@@ -6,7 +6,9 @@
     "start": "expo start",
     "android": "expo start --android",
     "build:apk": "eas build --platform android --profile preview",
-    "build:aab": "eas build --platform android --profile production"
+    "build:aab": "eas build --platform android --profile production",
+    "sync:shared": "node scripts/syncShared.mjs",
+    "test": "node --import ./tests/register.mjs --test tests/*.test.js"
   },
   "dependencies": {
     "@expo/metro-runtime": "~57.0.15",

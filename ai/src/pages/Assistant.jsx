@@ -19,6 +19,8 @@ const SUGGESTIONS = [
 
 const now = () => new Date().toISOString();
 const isDesktop = () => window.matchMedia('(min-width: 861px)').matches;
+// A touch device: opening the on-screen keyboard is something the person should ask for, never something we do.
+const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
 
 function MessageActions({ message, isLast, loading, onCopy, onRegenerate, onRetry }) {
   const [copied, setCopied] = useState(false);
@@ -58,6 +60,7 @@ export default function Assistant() {
   const scroller = useRef(null);
   const composer = useRef(null);
   const stick = useRef(true);
+  const leftComposer = useRef(false); // the person deliberately moved to another control / area
   const idRef = useRef(null); // latest conversation id for async callbacks
   idRef.current = conversationId;
 
@@ -74,6 +77,36 @@ export default function Assistant() {
     setChatsLoading(true);
     request('/ai/conversations').then(setChats).catch(() => setChats([])).finally(() => setChatsLoading(false));
   }, [isAuthenticated]);
+
+  // ---- focus: keep typing flowing without stealing it from anything the person chose to use
+  const focusComposer = () => composer.current?.focus();
+  useEffect(() => {
+    const isEntry = (node) => node instanceof HTMLElement && node.matches('input, textarea, select, [contenteditable="true"]');
+    // tapping / clicking anywhere outside the message form means "I am doing something else now"
+    const onPointer = (event) => { leftComposer.current = !composer.current?.contains(event.target); };
+    // tabbing or focusing another text control (chat search, rename box...) counts too
+    const onFocusIn = (event) => {
+      if (composer.current?.contains(event.target)) leftComposer.current = false;
+      else if (isEntry(event.target)) leftComposer.current = true;
+    };
+    document.addEventListener('pointerdown', onPointer, true);
+    document.addEventListener('focusin', onFocusIn);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer, true);
+      document.removeEventListener('focusin', onFocusIn);
+    };
+  }, []);
+  // After a send the person is still "in" the composer. On phones only keep an already open keyboard open.
+  const afterSend = (fromComposer = true) => {
+    leftComposer.current = false;
+    if (!isTouch() || (fromComposer && composer.current?.isFocused())) focusComposer();
+  };
+  // After the reply: give focus back only if nothing else has it and the person has not moved elsewhere.
+  const afterReply = () => {
+    const active = document.activeElement;
+    const idle = !active || active === document.body || composer.current?.contains(active);
+    if (idle && !leftComposer.current && (!isTouch() || composer.current?.isFocused())) focusComposer();
+  };
 
   // follow new messages only while the reader is at the bottom
   const scrollToBottom = useCallback((behavior = 'smooth') => {
@@ -141,10 +174,12 @@ export default function Assistant() {
 
   const ask = async (question, base) => {
     const history = historyForApi(base);
+    const fromComposer = composer.current?.isFocused() ?? false;
     const withQuestion = [...base, { role: 'user', content: question, time: now() }];
     setMessages(withQuestion);
     stick.current = true;
     setLoading(true);
+    afterSend(fromComposer);
     try {
       const data = await request('/ai/chat', { method: 'POST', body: JSON.stringify({ message: question, history }) });
       const reply = { role: 'assistant', content: data?.reply || 'I could not generate a response. Please try again.', time: now(), error: !data?.reply };
@@ -155,6 +190,7 @@ export default function Assistant() {
       setMessages([...withQuestion, { role: 'assistant', content: error?.message || 'Something went wrong. Please try again.', time: now(), error: true }]);
     } finally {
       setLoading(false);
+      afterReply();
     }
   };
 
@@ -180,7 +216,7 @@ export default function Assistant() {
     setSaveState('idle');
     stick.current = true;
     closeOnPhone();
-    setTimeout(() => composer.current?.focus(), 0);
+    if (!isTouch()) focusComposer();
   };
   const openChat = async (id) => {
     closeOnPhone();
@@ -190,6 +226,7 @@ export default function Assistant() {
       setConversationId(conversation._id);
       setSaveState('saved');
       stick.current = true;
+      if (!isTouch()) focusComposer();
     } catch {
       setChats((items) => items.filter((item) => item._id !== id));
       if (conversationId === id) startNew();
@@ -224,6 +261,7 @@ export default function Assistant() {
       value={text}
       onChange={setText}
       onSend={() => send()}
+      onFocusChange={(focused) => { if (!focused) leftComposer.current = true; else leftComposer.current = false; }}
       loading={loading}
       disabled={!isAuthenticated}
       placeholder={isAuthenticated ? 'Ask anything about code, concepts or debugging…' : 'Log in to start chatting'}
@@ -248,7 +286,7 @@ export default function Assistant() {
         onClose={() => setSidebarOpen(false)}
       />
 
-      <section className="ai-main" aria-label="Chat">
+      <section className={`ai-main${isEmpty ? ' is-empty' : ''}`} aria-label="Chat">
         <header className="ai-toolbar">
           <div className="ai-toolbar-left">
             {!sidebarOpen && <button type="button" className="ai-icon" onClick={() => setSidebarOpen(true)} aria-label="Show conversations">{isDesktop() ? <PanelLeftOpen size={18} /> : <Menu size={18} />}</button>}
@@ -261,27 +299,14 @@ export default function Assistant() {
           </div>
         </header>
 
-        <div className="ai-scroll" ref={scroller} onScroll={onScroll}>
-          {isEmpty ? (
-            <div className="ai-hero">
-              <div className="ai-hero-mark" aria-hidden="true">BWV</div>
-              <h2>{firstName ? `Hi ${firstName}, what are we building?` : 'What are we building today?'}</h2>
-              <p>Ask about code, concepts or bugs. I explain step by step and show working examples.</p>
-              {composerEl}
-              {isAuthenticated ? (
-                <div className="ai-suggestions" role="list">
-                  {SUGGESTIONS.map((item) => (
-                    <button type="button" role="listitem" key={item.title} onClick={() => send(item.text)}>
-                      <strong>{item.title}</strong>
-                      <span>{item.text}</span>
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <a className="ai-login" href={loginHref}>Log in to chat</a>
-              )}
-            </div>
-          ) : (
+        {isEmpty ? (
+          <div className="ai-welcome">
+            <div className="ai-hero-mark" aria-hidden="true">BWV</div>
+            <h2>{firstName ? `Hi ${firstName}, what are we building?` : 'What are we building today?'}</h2>
+            <p>Ask about code, concepts or bugs. I explain step by step and show working examples.</p>
+          </div>
+        ) : (
+          <div className="ai-scroll" ref={scroller} onScroll={onScroll}>
             <div className="ai-thread" role="log" aria-live="polite" aria-label="Conversation">
               {messages.map((message, index) => (
                 <article key={index} className={`msg ${message.role}${message.error ? ' error' : ''}`}>
@@ -311,11 +336,29 @@ export default function Assistant() {
                 </article>
               )}
             </div>
-          )}
-        </div>
+          </div>
+        )}
 
         {!nearBottom && !isEmpty && <button type="button" className="ai-jump" onClick={() => { stick.current = true; scrollToBottom(); }} aria-label="Scroll to latest message"><ArrowDown size={16} /></button>}
-        {!isEmpty && composerEl}
+
+        {/* The one and only composer. It always renders in this same slot (the welcome screen and the thread are its
+            siblings, not its parents), so React keeps the same textarea element and focus survives the first message. */}
+        {composerEl}
+
+        {isEmpty && (
+          isAuthenticated ? (
+            <div className="ai-suggestions" role="list">
+              {SUGGESTIONS.map((item) => (
+                <button type="button" role="listitem" key={item.title} onClick={() => send(item.text)}>
+                  <strong>{item.title}</strong>
+                  <span>{item.text}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <a className="ai-login" href={loginHref}>Log in to chat</a>
+          )
+        )}
       </section>
     </div>
   );

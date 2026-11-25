@@ -1,5 +1,6 @@
 import { executionLanguages } from '../config/playgroundLanguages.js';
 import { buildProjectRequest } from '../utils/executionPayload.js';
+import { ExecutorError, callExecutor } from '../services/codeRunner.js';
 import { WorkspaceError } from '../utils/workspaceCore.js';
 
 const MAX_CODE_LENGTH = 100_000;
@@ -60,121 +61,25 @@ export const execute = async (req, res) => {
     files = [{ name: config.filename, content: code }];
   }
 
-  const baseUrl = (process.env.PISTON_URL || '').replace(/\/$/, '');
-
-  if (!baseUrl) {
-    return res.status(503).json({
-      message: 'Code execution is not configured. Set PISTON_URL on the server.'
-    });
-  }
-
-  const controller = new AbortController();
-
-  const timeout = setTimeout(() => {
-    controller.abort();
-  }, 12_000);
-
   try {
-    const headers = {
-      'Content-Type': 'application/json'
-    };
-
-    if (process.env.PISTON_TOKEN) {
-      headers.Authorization = 'Bearer ' + process.env.PISTON_TOKEN;
-    }
-
-    const response = await fetch(baseUrl, {
-      method: 'POST',
-      headers,
-      signal: controller.signal,
-
-      body: JSON.stringify({
-        language: config.runtime,
-        version: '*',
-
-        files,
-
-        ...extra,
-
-        stdin,
-
-        compile_timeout: 8_000,
-        run_timeout: 3_000,
-
-        compile_cpu_time: 8_000,
-        run_cpu_time: 3_000,
-
-        compile_memory_limit: 134_217_728,
-        run_memory_limit: 67_108_864
-      })
-    });
-
-    const data = await response.json().catch(() => ({}));
-
-    if (!response.ok) {
-      return res.status(502).json({
-        message:
-          data.message ||
-          'The execution provider rejected the request.',
-        provider: data
-      });
-    }
-
-    // Cloudflare Worker returns:
-    // {
-    //   judge0Response: {
-    //     stdout,
-    //     stderr,
-    //     compile_output,
-    //     status: {
-    //       id,
-    //       description
-    //     },
-    //     time,
-    //     memory,
-    //     message
-    //   }
-    // }
-
-    const result = data.judge0Response || data;
-
-    const statusId = result.status?.id;
-
-    const success = statusId === 3;
+    // the executor call itself lives in services/codeRunner.js (shared with the Code League judge)
+    const result = await callExecutor({ config, files, extra, stdin });
 
     return res.json({
-      success,
-
-      stdout: result.stdout || '',
-
-      stderr: result.stderr || '',
-
-      compileOutput: result.compile_output || '',
-
-      status:
-        result.status?.description ||
-        'error',
-
-      time: result.time ?? null,
-
-      memory: result.memory ?? null,
-
-      message: result.message || '',
-
+      success: result.success,
+      stdout: result.stdout,
+      stderr: result.stderr,
+      compileOutput: result.compileOutput,
+      status: result.status,
+      time: result.time,
+      memory: result.memory,
+      message: result.message,
       entry
     });
-
   } catch (error) {
+    if (error instanceof ExecutorError && error.status !== 502) return res.status(error.status).json({ message: error.message });
+    if (error instanceof ExecutorError && error.provider) return res.status(502).json({ message: error.message, provider: error.provider });
     console.error('Execution error:', error);
-
-    return res.status(502).json({
-      message:
-        error.name === 'AbortError'
-          ? 'The execution service timed out.'
-          : 'Unable to reach the execution service.'
-    });
-
-  } finally {
-    clearTimeout(timeout);
+    return res.status(502).json({ message: error.message || 'Unable to reach the execution service.' });
   }
 };

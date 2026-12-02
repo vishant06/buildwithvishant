@@ -22,7 +22,7 @@ export default function NotesUpload() {
   const inFlight = useRef(false); // a double click can never send two uploads
 
   useEffect(() => {
-    docsApi.config().then(setConfig).catch(() => setConfig({ categories: [], codeLanguages: [], maxFileMb: 15, maxPages: 400, maxCodeChars: 20000 }));
+    docsApi.config().then(setConfig).catch(() => setConfig({ categories: [], codeLanguages: [], maxFileMb: 50, maxPages: 500, maxCodeChars: 20000 }));
   }, []);
   useEffect(() => () => preview.thumbnailUrl && URL.revokeObjectURL(preview.thumbnailUrl), [preview.thumbnailUrl]);
 

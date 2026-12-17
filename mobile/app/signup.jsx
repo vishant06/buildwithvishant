@@ -3,6 +3,7 @@ import * as ImagePicker from "expo-image-picker";
 import { Link, useRouter } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import ResendVerification from "../components/ResendVerification.jsx";
 import Screen from "../components/Screen.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useAppTheme } from "../context/ThemeContext.jsx";
@@ -93,10 +94,11 @@ export default function Signup() {
         <View style={styles.confirmWrap}>
           <Text style={styles.title}>Check your inbox</Text>
           <Text style={styles.subtitle}>
-            Your account has been created and you're signed in. We've sent a verification link to{" "}
+            Your account has been created and you're signed in. We're sending a verification link to{" "}
             <Text style={{ fontWeight: "800", color: colors.text }}>{form.email}</Text> — verifying it helps
-            keep your account secure.
+            keep your account secure. If it doesn't arrive within a few minutes, check your spam folder or resend it.
           </Text>
+          <ResendVerification />
           <TouchableOpacity style={styles.button} onPress={() => router.replace("/")}>
             <Text style={styles.buttonText}>Continue to the app</Text>
           </TouchableOpacity>

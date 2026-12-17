@@ -45,17 +45,14 @@ function OAuthCallbackListener() {
       if (handledUrls.current.has(url)) return;
       handledUrls.current.add(url);
 
-      console.log("[OAUTH] CALLBACK URL:", url);
+      // Never log the URL (or anything parsed from it): the fragment carries the JWT and the user record.
 
       (async () => {
         try {
           const { token, user } = parseCallbackUrl(url);
-          console.log("[OAUTH] SESSION PARSED");
           await applySession(token, user);
-          console.log("[OAUTH] SESSION APPLIED - REDIRECTING HOME");
           router.replace("/");
         } catch (error) {
-          console.log("[OAUTH] CALLBACK ERROR:", error.message);
           router.replace({ pathname: "/login", params: { oauthError: error.message } });
         }
       })();
@@ -64,7 +61,7 @@ function OAuthCallbackListener() {
     // Cold start: the app process was launched directly by this deep link.
     Linking.getInitialURL()
       .then(handleUrl)
-      .catch((error) => console.log("[OAUTH] INITIAL URL ERROR:", error));
+      .catch(() => {});
 
     // Warm start: the app was already running when the redirect arrived.
     const subscription = Linking.addEventListener("url", ({ url }) => handleUrl(url));
@@ -106,6 +103,8 @@ function ThemedStack() {
         <Stack.Screen name="signup" options={{ title: "Create account" }} />
         <Stack.Screen name="auth/callback" options={{ headerShown: false, gestureEnabled: false }} />
         <Stack.Screen name="notes/[slug]" options={{ title: "" }} />
+        <Stack.Screen name="doc/[slug]" options={{ title: "" }} />
+        <Stack.Screen name="resume" options={{ title: "Resume" }} />
         <Stack.Screen name="contact" options={{ title: "Contact" }} />
         <Stack.Screen name="settings" options={{ title: "Settings" }} />
         <Stack.Screen name="admin" options={{ headerShown: false }} />

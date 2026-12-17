@@ -43,9 +43,6 @@ export const parseCallbackUrl = (url) => {
 export const signInWithProvider = async (provider) => {
   const authUrl = `${API_URL}/auth/${provider}?platform=mobile`;
 
-  console.log("[OAUTH] AUTH URL:", authUrl);
-  console.log("[OAUTH] REDIRECT:", REDIRECT_URL);
-
-  const result = await WebBrowser.openAuthSessionAsync(authUrl, REDIRECT_URL);
-  console.log("[OAUTH] BROWSER RESULT:", result?.type);
+  // No logging here or in the callback handler: the redirect URL carries the sign-in token.
+  await WebBrowser.openAuthSessionAsync(authUrl, REDIRECT_URL);
 };

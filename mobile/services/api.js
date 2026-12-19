@@ -36,19 +36,20 @@ const FRIENDLY_STATUS_MESSAGES = {
 // function, so auth headers, error shape, timeouts, and the base URL only
 // live in one place.
 const request = async (path, options = {}) => {
+  const { timeoutMs, ...fetchOptions } = options; // timeoutMs: per-request override (running code can take longer than 15 s)
   const token = await tokenStore.get();
-  const isFormData = options.body instanceof FormData;
+  const isFormData = fetchOptions.body instanceof FormData;
   const headers = isFormData ? {} : { "Content-Type": "application/json" };
   if (token) headers.Authorization = `Bearer ${token}`;
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs || TIMEOUT_MS);
 
   let response;
   try {
     response = await fetch(`${API_URL}${path}`, {
-      ...options,
-      headers: { ...headers, ...options.headers },
+      ...fetchOptions,
+      headers: { ...headers, ...fetchOptions.headers },
       signal: controller.signal,
     });
   } catch (networkError) {
@@ -72,6 +73,7 @@ const request = async (path, options = {}) => {
     }
     const error = new Error(data.message || FRIENDLY_STATUS_MESSAGES[response.status] || "Something went wrong. Please try again.");
     error.status = response.status;
+    error.data = data; // e.g. { code: 'CONFLICT', updatedAt } on a 409
     throw error;
   }
   return data;

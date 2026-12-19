@@ -14,7 +14,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
 
 test('auth code paths contain no console output at all', () => {
   // These files see tokens, passwords or the OAuth redirect URL. Any console.* call here is a leak waiting to happen.
-  for (const file of ['app/_layout.jsx', 'services/oauth.js', 'services/api.js', 'services/auth.js', 'context/AuthContext.jsx', 'app/auth/callback.jsx', 'app/login.jsx', 'app/signup.jsx']) {
+  for (const file of ['components/playground/Ide.jsx', 'components/playground/CodeEditor.jsx', 'components/playground/ShareSheet.jsx', 'lib/playgroundCore.js', 'app/_layout.jsx', 'services/oauth.js', 'services/api.js', 'services/auth.js', 'context/AuthContext.jsx', 'app/auth/callback.jsx', 'app/login.jsx', 'app/signup.jsx']) {
     const hits = read(file).split('\n').filter((line) => /\bconsole\s*\.\s*\w+/.test(line));
     assert.deepEqual(hits, [], `${file} must not log: ${hits.join(' | ')}`);
   }

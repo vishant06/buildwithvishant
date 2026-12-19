@@ -32,3 +32,7 @@ export const codeExampleFromNote = (slug) => request(`/documents/${encodeURIComp
 export const ROLE_LABEL = { owner: "Owner", manager: "Full access", editor: "Editor", viewer: "Viewer" };
 export const canEdit = (role) => role !== "viewer";
 export const canManage = (role) => role === "owner" || role === "manager";
+
+// The multi-file IDE uses the same endpoints through this client (see lib/playgroundCore.js).
+import { createPlaygroundClient } from "../lib/playgroundCore.js";
+export const playgroundClient = createPlaygroundClient(request);

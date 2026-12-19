@@ -37,14 +37,21 @@ export const matches = (row, filter = {}) =>
 
 const clone = (row) => JSON.parse(JSON.stringify(row));
 
+let lastStamp = 0;
 export const makeModel = (store = [], defaults = {}) => {
   const rows = store;
   class Model {
     constructor(data) { Object.assign(this, JSON.parse(JSON.stringify(defaults)), data); }
     async save() {
+      // Like Mongoose timestamps: the saved document itself carries createdAt / updatedAt, and updatedAt strictly
+      // increases (a real database clock can tie within one millisecond; tests must not).
+      lastStamp = Math.max(Date.now(), lastStamp + 1);
+      const now = new Date(lastStamp);
+      this.updatedAt = now;
+      if (!this.createdAt) this.createdAt = now;
       const data = Object.fromEntries(Object.entries(this).filter(([, v]) => typeof v !== 'function'));
       const index = rows.findIndex((r) => same(r._id, data._id));
-      if (index >= 0) Object.assign(rows[index], data, { updatedAt: new Date() }); else rows.push({ createdAt: new Date(), updatedAt: new Date(), ...data });
+      if (index >= 0) Object.assign(rows[index], data); else rows.push(data);
       return this;
     }
     toObject() { return clone(Object.fromEntries(Object.entries(this).filter(([, v]) => typeof v !== 'function'))); }

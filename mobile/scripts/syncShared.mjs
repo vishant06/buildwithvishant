@@ -14,6 +14,7 @@ export const FILES = [
   ['playground/src/workspace/languages.js', 'languages.js'],
   ['playground/src/workspace/starter.js', 'starter.js'],
   ['playground/src/workspace/tree.js', 'tree.js'],
+  ['playground/src/workspace/preview.js', 'preview.js'],
   ['playground/src/workspace/state.js', 'state.js'],
   ['playground/src/sync/engine.js', 'syncEngine.js'],
   ['ai/src/lib/markdownBlocks.js', 'markdownBlocks.js'],

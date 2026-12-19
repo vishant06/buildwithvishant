@@ -49,6 +49,17 @@ test('every endpoint the app calls exists on the server (same method and path)',
       for (const call of recorded.slice(before)) assert.ok(known.some((re) => re.test(call)), `${file}.${name} calls "${call}", which the server does not register`);
     }
   }
+  // the multi-file Playground client (lib/playgroundCore.js) has its own request table: check it the same way
+  const { createPlaygroundClient } = await import('../lib/playgroundCore.js');
+  const playgroundCalls = [];
+  const spy = createPlaygroundClient(async (path, options = {}) => { playgroundCalls.push(`${options.method || 'GET'} /api${path}`); return {}; });
+  for (const [name, fn] of Object.entries(spy)) {
+    const before = playgroundCalls.length;
+    await fn('x', 'y', 'z');
+    for (const call of playgroundCalls.slice(before)) assert.ok(known.some((re) => re.test(call)), `playground client ${name} calls "${call}", which the server does not register`);
+  }
+  assert.ok(playgroundCalls.length >= 14, `exercised ${playgroundCalls.length} playground calls`);
+
   // requests that are built outside the shared helper
   const manual = ['POST /api/auth/signup', 'POST /api/documents', 'POST /api/documents/manage/1/file', 'GET /api/documents/x/download', 'GET /api/documents/x/file', 'GET /api/documents/x/thumbnail', 'GET /api/notes/x/pdf', 'POST /api/notes/admin/thumbnail', 'GET /api/auth/google'];
   for (const call of manual) assert.ok(known.some((re) => re.test(call)), `no server route for "${call}"`);

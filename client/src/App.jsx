@@ -4,6 +4,7 @@ import Layout from './components/Layout.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import Education from './pages/Education.jsx';
 import Home from './pages/Home.jsx';
+import DownloadPage from './pages/Download.jsx';
 import Projects from './pages/Projects.jsx';
 import Skills from './pages/Skills.jsx';
 import Dashboard from './pages/admin/Dashboard.jsx';
@@ -24,6 +25,7 @@ const App = () => (
   <Routes>
     <Route element={<Layout />}>
       <Route path="/" element={<Home />} />
+      <Route path="/download" element={<DownloadPage />} />
       <Route path="/about" element={<Navigate to="/#about" replace />} />
       <Route path="/skills" element={<Skills />} />
       <Route path="/projects" element={<Projects />} />

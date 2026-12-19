@@ -1,5 +1,6 @@
 import {
   ChevronDown,
+  Download,
   LogOut,
   Menu,
   Moon,
@@ -22,9 +23,9 @@ import styles from "./Navbar.module.css";
 const links = [
   { label: "Home", to: "/" },
   { label: "Notes", to: "/notes" },
-  { label: "Projects", to: "/projects" },
   { label: "Playground", app: PLAYGROUND_URL },
   { label: "AI", app: AI_URL },
+  { label: "Download App", to: "/download", featured: true },
   // { label: "Education", to: "/education" },
 ];
 
@@ -91,9 +92,10 @@ export default function Navbar() {
                 to={link.to}
                 onClick={closeMenu}
                 className={({ isActive }) =>
-                  isActive ? styles.active : ""
+                  [link.featured ? styles.downloadLink : "", isActive ? styles.active : ""].filter(Boolean).join(" ")
                 }
               >
+                {link.featured && <Download size={16} aria-hidden="true" />}
                 {link.label}
               </NavLink>
             ),

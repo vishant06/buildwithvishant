@@ -2,7 +2,10 @@
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { before, beforeEach, mock, test } from 'node:test';
+import { createHash } from 'node:crypto';
 import { makeModel, makePdf } from './helpers/fakeDb.js';
+import * as FX from './helpers/pdfFixtures.js';
+import { findActiveContent } from '../src/services/pdfSanitizer.js';
 
 const id = (c) => c.repeat(24);
 const OWNER = { _id: id('a'), role: 'user', name: 'Olive Owner', isEmailVerified: true };
@@ -269,7 +272,7 @@ test('administrators\' own uploads are published directly (trusted); everyone el
   assert.equal(Doc.rows[0].audit[0].action, 'submitted+auto-approved');
 });
 
-test('upload validation: rights confirmation, metadata, type, signature, size, scripts, truncation, pages', async () => {
+test('upload validation: rights confirmation, metadata, type, signature, size, truncation, pages', async () => {
   const bad = async (user, over, file, expectCode, expectText) => {
     const res = await upload(user, over, file);
     assert.equal(res.statusCode, expectCode, expectText);
@@ -286,7 +289,6 @@ test('upload validation: rights confirmation, metadata, type, signature, size, s
   await bad(OTHER, {}, { buffer: fake, size: fake.length, originalname: 'a.pdf', mimetype: 'application/pdf' }, 400, /not a valid PDF/);
   const withLead = Buffer.concat([Buffer.from('<script>'), makePdf([LONG])]);
   await bad(OTHER, {}, { buffer: withLead, size: withLead.length, originalname: 'a.pdf', mimetype: 'application/pdf' }, 400, /not a valid PDF/);
-  await bad(OTHER, {}, pdfFile([LONG], { extra: '/AA << /O << /S /JavaScript /JS (app.alert(1)) >> >>' }), 400, /scripts/);
   const trunc = makePdf([LONG], { trailer: false });
   await bad(OTHER, {}, { buffer: trunc, size: trunc.length, originalname: 'a.pdf', mimetype: 'application/pdf' }, 400, /truncated/);
   await bad(OTHER, {}, pdfFile(Array.from({ length: 51 }, () => LONG)), 400, /51 pages/);
@@ -581,4 +583,103 @@ test('wiring: admin routes behind protect + authorize, owner routes behind prote
   assert.match(server, /app\.use\('\/api\/documents', documentRoutes\)/);
   assert.match(server, /skip: \(req\) =>/);
   assert.match(read('models/NoteDocument.js'), /status: \{ type: String, enum: \['pending', 'approved', 'rejected', 'removed'\], default: 'pending'/);
+});
+
+// ---- uploads are sanitized: scripts, attachments and forms are removed, not refused -----------------------------------------------
+
+const asFile = (buffer, originalname = 'notes.pdf') => ({ buffer, size: buffer.length, originalname, mimetype: 'application/pdf' });
+const sha = (buffer) => createHash('sha256').update(buffer).digest('hex');
+const storedFor = (row) => stored.get(row.file.key);
+
+test('a PDF with a scripted form, an OpenAction and document scripts is cleaned and accepted (this used to be refused or slip through)', async () => {
+  const original = await FX.formWithScriptsPdf();
+  const res = await upload(ADMIN, {}, asFile(original));
+  assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+  const row = Doc.rows[0];
+  const clean = storedFor(row);
+  assert.ok(clean, 'the CLEAN bytes are what was stored');
+  assert.deepEqual(await findActiveContent(clean), []);
+  assert.doesNotMatch(clean.toString('latin1'), /app\.alert|JavaScript|AcroForm|OpenAction/);
+  assert.equal(row.file.size, clean.length, 'the recorded size is the stored (clean) size');
+  assert.equal(row.file.sha256, sha(original), 'the hash is of the original upload, so duplicate detection still works');
+  assert.equal(row.file.pages, 1);
+  assert.match(Text.rows[0].pages.map((p) => p.text).join(' '), /Enrolment form.*Alice Student/, 'the study assistant can still read what is on the page');
+  // reading it back through the same endpoint the PDF reader uses gives the clean bytes
+  const read = await call(D.streamFile, ADMIN, { params: { slug: row.slug } });
+  assert.equal(read.statusCode, 200);
+  assert.equal(Buffer.concat(read.chunks.map((c) => Buffer.from(c))).equals(clean), true);
+  // the same original again is a duplicate, not a second copy
+  const again = await upload(ADMIN, {}, asFile(original));
+  assert.equal(again.statusCode, 409);
+});
+
+test('attachments, launch/submit actions and scripts hidden in object streams are removed; harmless look-alikes are accepted', async () => {
+  const cases = [
+    ['attachment', await FX.attachmentPdf(), /tool\.exe|MZ pretend/],
+    ['launch', await FX.launchPdf(), /cmd\.exe|evil\.example/],
+    ['hidden script', await FX.hiddenScriptPdf(), /app\.alert/],
+    ['binary look-alike', await FX.binaryCoincidencePdf(), /^$/],
+    ['rich lecture note', await FX.complexPdf(), /^$/],
+    ['scan', await FX.scannedPdf(), /^$/]
+  ];
+  for (const [name, original, forbidden] of cases) {
+    const res = await upload(ADMIN, { title: `Note about ${name}` }, asFile(original));
+    assert.equal(res.statusCode, 201, `${name}: ${JSON.stringify(res.body)}`);
+    const clean = storedFor(Doc.rows.at(-1));
+    assert.deepEqual(await findActiveContent(clean), [], name);
+    assert.doesNotMatch(clean.toString('latin1'), forbidden, name);
+  }
+  assert.equal(Doc.rows.at(-1).file.hasText, false, 'the scan is stored without text');
+});
+
+test('replacing a note\'s file also sanitizes it', async () => {
+  await upload(ADMIN);
+  const row = Doc.rows[0];
+  const dirty = await FX.attachmentPdf();
+  const res = await call(D.replaceFile, ADMIN, { params: { id: row._id }, files: { pdf: [asFile(dirty)] } });
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  const clean = storedFor(row);
+  assert.deepEqual(await findActiveContent(clean), []);
+  assert.doesNotMatch(clean.toString('latin1'), /tool\.exe/);
+  assert.equal(row.file.size, clean.length);
+  assert.equal(row.file.sha256, sha(dirty));
+});
+
+test('damaged, password-protected and un-cleanable PDFs are refused with a clear message and nothing is stored', async () => {
+  const refused = async (buffer, code, pattern) => {
+    const res = await upload(ADMIN, {}, asFile(buffer));
+    assert.equal(res.statusCode, code, JSON.stringify(res.body));
+    assert.match(JSON.stringify(res.body), pattern);
+    assert.equal(Doc.rows.length, 0); assert.equal(stored.size, 0);
+  };
+  const good = await FX.normalPdf();
+  await refused(FX.garbage(), 422, /could not|read as a PDF|no pages/i);
+  await refused(FX.truncated(good), 400, /truncated|damaged|could not/i);
+  // a script smuggled into the page's own resources: Ghostscript (when present) re-draws the page and drops it; with the
+  // built-in rebuilder alone it would survive, so the final check refuses the upload instead of storing it
+  process.env.PDF_SANITIZER = 'pdf-lib';
+  try { await refused(await FX.smuggledScriptPdf(), 422, /active content/); } finally { delete process.env.PDF_SANITIZER; }
+  const encrypted = await FX.encryptedPdf();
+  if (encrypted) await refused(encrypted, 400, /Password-protected/);
+});
+
+test('if the PDF cleaner is required but unavailable the upload is refused with 503 and nothing is stored', async () => {
+  process.env.PDF_SANITIZER = 'ghostscript'; process.env.GS_PATH = '/nonexistent/gs';
+  const { resetSanitizerCache } = await import('../src/services/pdfSanitizer.js');
+  resetSanitizerCache();
+  const log = console.error; console.error = () => {};
+  try {
+    const res = await upload(ADMIN, {}, asFile(await FX.normalPdf()));
+    assert.equal(res.statusCode, 503);
+    assert.match(res.body.message, /temporarily unavailable/);
+    assert.equal(Doc.rows.length, 0); assert.equal(stored.size, 0);
+  } finally {
+    console.error = log; delete process.env.PDF_SANITIZER; delete process.env.GS_PATH; resetSanitizerCache();
+  }
+});
+
+test('the old "script" test file still behaves: a PDF with a page action is accepted once cleaned', async () => {
+  const res = await upload(ADMIN, {}, pdfFile([LONG], { extra: '/AA << /O << /S /JavaScript /JS (app.alert(1)) >> >>' }));
+  assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+  assert.doesNotMatch(storedFor(Doc.rows[0]).toString('latin1'), /JavaScript|app\.alert/);
 });

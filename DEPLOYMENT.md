@@ -73,6 +73,13 @@ The apex/`www` records for the main site stay as they are.
 
 ## Render (backend)
 
+**PDF notes: sanitizing uploads.** Community PDFs are cleaned before storage (see `COMMUNITY_NOTES.md`). Nothing needs installing:
+without Ghostscript the built-in rebuilder is used automatically (`PDF_SANITIZER=auto`). Run `npm install` in `server/` (new
+dependency `pdf-lib`). To add the stronger Ghostscript first pass, the server must run in a container that has it, e.g.
+`FROM node:22-slim` + `RUN apt-get update && apt-get install -y --no-install-recommends ghostscript && rm -rf /var/lib/apt/lists/*`
+(Render's plain Node runtime cannot install system packages). Set `PDF_SANITIZER=ghostscript` only if you want uploads to be
+refused whenever Ghostscript is missing.
+
 Add `PLAYGROUND_URL`, `AI_URL` (and optionally `EXTRA_ALLOWED_ORIGINS`), then redeploy. No new secrets, no database
 migration, no changed endpoints. The boot log prints the CORS allowlist so you can confirm it.
 

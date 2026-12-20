@@ -36,11 +36,41 @@ removed notes are purged after `DOC_RETENTION_DAYS`; orphaned GridFS files (cras
 The Cloudinary driver was written against its documented API but **not exercised against a live account**.
 
 ## Upload validation (server)
-Extension + MIME + `%PDF-` at byte 0 + `%%EOF` + size + PDF.js parse (page count, password-protected rejected) + raw scan for
-JavaScript / Launch / EmbeddedFile / RichMedia / SubmitForm / XFA. Duplicate detection by SHA-256, per-user pending / daily /
-storage quotas, rights confirmation required, verified email required (configurable), rate limit 15 uploads/hour/user.
+Extension + MIME + `%PDF-` at byte 0 + `%%EOF` + size, then the PDF is **sanitized** (see below), then PDF.js parses the clean
+file (page count, text; password-protected rejected). Duplicate detection by SHA-256 of the *original* upload, per-user pending /
+daily / storage quotas, rights confirmation required, verified email required (configurable), rate limit 15 uploads/hour/user.
 Thumbnails (made in the uploader's browser) are accepted only if real PNG/JPEG/WebP and < 400 KB.
-Note: the scan cannot see inside compressed object streams; the viewer also runs PDF.js with scripting off.
+
+### PDF sanitizing (`server/src/services/pdfSanitizer.js`)
+Scripts, attachments and form logic are **removed**, not grounds for rejection, so ordinary lecture notes, fillable forms and
+PDFs with attachments upload fine. What is stored (and served by the reader and the download button) is the rebuilt file.
+
+1. **Ghostscript** (`pdfwrite`, `-dSAFER`, no annotations, no embedded files; a minimal environment; a timeout) re-writes the pages.
+   If it is not installed this step is skipped. If its output has lost readable text that the original had (a Ghostscript 10 issue with
+   some embedded TrueType subsets), its output is discarded.
+2. **Page rebuild** (pdf-lib): a brand-new document is built from the page content only (content streams, fonts, images). Form fields are
+   flattened first so what the reader saw is kept. Annotations (links, widgets, paper-clip attachments), page actions and everything
+   catalog-level (OpenAction, document JavaScript, EmbeddedFiles, AcroForm, XFA) are never copied. This also runs after Ghostscript,
+   because Ghostscript 10 still carries a document OpenAction script over.
+3. **Verification**: the result is parsed and *every* object is walked (including objects inside compressed object streams and
+   `#`-escaped names such as `/J#61vaScript`). Any JavaScript, Launch / SubmitForm / ImportData / GoToR / GoToE / Rendition actions,
+   OpenAction, additional actions, embedded files, rich media, XFA, forms or widgets still present means the upload is **refused**.
+
+Kept: pages, text, vector art, images, fonts, page size and the look of filled-in form fields. Not kept: clickable links, bookmarks,
+form interactivity. Failure modes: damaged / not a PDF / password-protected / cannot be cleaned -> 400 or 422 with a clear message;
+cleaner required but missing, or a processing timeout -> nothing is stored (503 / 422). Temporary files live in a private temp folder
+that is deleted in a `finally`. At most 2 PDFs are processed at once.
+
+Why the old check was replaced: it searched the raw bytes for `/JavaScript`, `/JS`, `/Launch`, ... which (a) rejected harmless
+files whose compressed image/font data happened to contain those bytes or whose forms carried formatting scripts, and (b) never saw
+scripts stored inside compressed object streams, so some malicious PDFs passed it.
+
+| Env var (server) | Default | Meaning |
+|---|---|---|
+| `PDF_SANITIZER` | `auto` | `auto` = Ghostscript if installed, then the rebuild; `ghostscript` = Ghostscript is **required** (503 if missing); `pdf-lib` = rebuild only |
+| `GS_PATH` | `gs` (`gswin64c` on Windows) | Path to the Ghostscript binary |
+| `PDF_SANITIZE_TIMEOUT_MS` | `45000` | Kill Ghostscript after this long |
+| `PDF_SANITIZE_CONCURRENCY` | `2` | PDFs processed at the same time |
 
 ## API (all under `/api/documents`)
 Public: `GET /` (search/filter/sort/page), `/home`, `/facets`, `/categories`, `/config`, `/:slug`, `/:slug/file`,

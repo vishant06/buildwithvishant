@@ -6,17 +6,17 @@ import { createHash } from 'node:crypto';
 // Nothing the client says is trusted: not the file name, not the MIME type, not the size
 // header. The bytes themselves are checked.
 export class PdfRejected extends Error {
-  constructor(message) {
+  constructor(message, status = 400) {
     super(message);
-    this.status = 400;
+    this.status = status;
     this.name = 'PdfRejected';
   }
 }
 
-// Actions a PDF can carry that run code or reach outside the file. A study note never needs
-// them, so they are refused outright. (This looks at the raw bytes; the viewer also runs
-// with scripting switched off, so it is defence in depth rather than the only barrier.)
-const DANGEROUS = /\/(?:JavaScript|JS|Launch|EmbeddedFiles?|RichMedia|SubmitForm|ImportData|XFA)(?![A-Za-z])/;
+// Scripts, launch actions, attachments and form logic are NOT detected here any more. A search through the raw bytes
+// both rejected harmless files (binary image data can contain "/JS" by chance) and missed real ones (objects inside
+// compressed object streams are invisible to it). Instead every upload is rebuilt and then verified by parsing the
+// result: see services/pdfSanitizer.js. This function only checks that the bytes look like a complete PDF.
 
 let pdfjsPromise;
 const loadPdfjs = () => (pdfjsPromise ||= import('pdfjs-dist/legacy/build/pdf.mjs'));
@@ -31,7 +31,6 @@ export const checkPdfBytes = (buffer) => {
   // Must START with the PDF header (no leading junk), which also stops "polyglot" files.
   if (buffer.subarray(0, 5).toString('latin1') !== '%PDF-') throw new PdfRejected('That file is not a valid PDF.');
   if (!buffer.subarray(Math.max(0, buffer.length - 2048)).toString('latin1').includes('%%EOF')) throw new PdfRejected('That PDF looks truncated or damaged.');
-  if (DANGEROUS.test(buffer.toString('latin1'))) throw new PdfRejected('This PDF contains scripts, embedded files or form actions, which are not allowed on notes.');
 };
 
 export const inspectPdf = async (buffer, { maxPages, maxTextChars, timeoutMs = 25_000 }) => {
@@ -79,6 +78,27 @@ export const inspectPdf = async (buffer, { maxPages, maxTextChars, timeoutMs = 2
     throw new PdfRejected('That file could not be read as a PDF.');
   } finally {
     await doc.destroy().catch(() => null);
+  }
+};
+
+// Plain text of the first pages, used to check that cleaning a PDF did not make its text unreadable.
+// Never throws: an unreadable file simply has no sample.
+export const sampleText = async (buffer, { maxPages = 30, timeoutMs = 20_000 } = {}) => {
+  let doc;
+  try {
+    const pdfjs = await loadPdfjs();
+    doc = await withTimeout(pdfjs.getDocument({ data: new Uint8Array(buffer), isEvalSupported: false, useSystemFonts: false, verbosity: 0 }).promise, timeoutMs, 'timeout');
+    let text = '';
+    for (let n = 1; n <= Math.min(doc.numPages, maxPages); n += 1) {
+      const page = await doc.getPage(n);
+      text += ` ${(await page.getTextContent()).items.map((item) => item.str || '').join(' ')}`;
+      page.cleanup();
+    }
+    return text;
+  } catch {
+    return '';
+  } finally {
+    await doc?.destroy().catch(() => null);
   }
 };
 

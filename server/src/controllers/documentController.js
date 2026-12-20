@@ -4,7 +4,8 @@ import Note from '../models/Note.js';
 import { DocumentBookmark, DocumentCategory, DocumentReport, DocumentText } from '../models/DocumentExtras.js';
 import { DEFAULT_CATEGORIES, REPORT_REASONS, VISIBILITIES, documentConfig } from '../config/documents.js';
 import { executionLanguages } from '../config/playgroundLanguages.js';
-import { PdfRejected, detectImageType, inspectPdf } from '../services/pdfInspector.js';
+import { PdfRejected, detectImageType } from '../services/pdfInspector.js';
+import { preparePdf } from '../services/pdfSanitizer.js';
 import { activeStorageName, storageFor } from '../services/documentStorage.js';
 import { PUBLIC_LISTING_FILTER, accessFor, isAdmin, isOwner, isPubliclyListed, logAudit, presentCard, presentDocument, transition } from '../utils/documentAccess.js';
 import { rankRelated } from '../utils/documentRelated.js';
@@ -371,7 +372,8 @@ export const createDocument = handle(async (req, res) => {
   const quota = await checkQuotas(user);
   if (quota) return res.status(quota.status).json({ message: quota.message });
 
-  const inspected = await inspectPdf(pdf.buffer, { maxPages: cfg.maxPages, maxTextChars: cfg.maxTextChars });
+  // Rebuilt without scripts / attachments / form logic and verified again; what is stored is the CLEAN file.
+  const { buffer: cleanPdf, size: cleanSize, inspected } = await preparePdf(pdf.buffer, { maxPages: cfg.maxPages, maxTextChars: cfg.maxTextChars, maxBytes: cfg.maxFileBytes });
   const duplicate = await duplicateOf(inspected.sha256, user);
   if (duplicate) {
     return res.status(409).json({ message: duplicate.own ? 'You have already uploaded this PDF.' : 'This PDF has already been shared on the platform.', slug: duplicate.own ? duplicate.slug : undefined });
@@ -379,7 +381,7 @@ export const createDocument = handle(async (req, res) => {
 
   const _id = newId();
   const driver = activeStorageName();
-  const fileRef = await storageFor(driver).put(pdf.buffer, { key: `documents/${_id}/file-${randomBytes(3).toString('hex')}.pdf`, mime: 'application/pdf' });
+  const fileRef = await storageFor(driver).put(cleanPdf, { key: `documents/${_id}/file-${randomBytes(3).toString('hex')}.pdf`, mime: 'application/pdf' });
   let thumbnail;
   try {
     thumbnail = await storeThumbnail(req, _id);
@@ -395,7 +397,7 @@ export const createDocument = handle(async (req, res) => {
       status: trusted ? 'approved' : 'pending',
       approvedAt: trusted ? new Date() : undefined,
       reviewedBy: trusted ? user._id : undefined,
-      file: { ...fileRef, size: pdf.size, pages: inspected.pages, sha256: inspected.sha256, hasText: inspected.hasText, originalName: String(pdf.originalname || '').slice(0, 200) },
+      file: { ...fileRef, size: cleanSize, pages: inspected.pages, sha256: inspected.sha256, hasText: inspected.hasText, originalName: String(pdf.originalname || '').slice(0, 200) },
       thumbnail,
       audit: [{ action: trusted ? 'submitted+auto-approved' : 'submitted', by: user._id, byRole: trusted ? 'admin' : 'owner', to: trusted ? 'approved' : 'pending', at: new Date() }]
     });
@@ -447,16 +449,16 @@ export const replaceFile = handle(async (req, res) => {
   const pdf = fileOf(req, 'pdf');
   const problem = checkUploadedPdf(pdf);
   if (problem) return res.status(400).json({ message: problem });
-  const inspected = await inspectPdf(pdf.buffer, { maxPages: cfg.maxPages, maxTextChars: cfg.maxTextChars });
+  const { buffer: cleanPdf, size: cleanSize, inspected } = await preparePdf(pdf.buffer, { maxPages: cfg.maxPages, maxTextChars: cfg.maxTextChars, maxBytes: cfg.maxFileBytes });
   if (inspected.sha256 === doc.file.sha256) return res.status(409).json({ message: 'That is the same file you already uploaded.' });
 
   const oldFile = { storage: doc.file.storage, key: doc.file.key };
   const oldThumb = doc.thumbnail?.key ? { storage: doc.thumbnail.storage, key: doc.thumbnail.key } : null;
-  const ref = await storageFor(activeStorageName()).put(pdf.buffer, { key: `documents/${doc._id}/file-${randomBytes(3).toString('hex')}.pdf`, mime: 'application/pdf' });
+  const ref = await storageFor(activeStorageName()).put(cleanPdf, { key: `documents/${doc._id}/file-${randomBytes(3).toString('hex')}.pdf`, mime: 'application/pdf' });
   let thumbnail;
   try {
     thumbnail = await storeThumbnail(req, String(doc._id));
-    doc.file = { ...ref, size: pdf.size, pages: inspected.pages, sha256: inspected.sha256, hasText: inspected.hasText, originalName: String(pdf.originalname || '').slice(0, 200) };
+    doc.file = { ...ref, size: cleanSize, pages: inspected.pages, sha256: inspected.sha256, hasText: inspected.hasText, originalName: String(pdf.originalname || '').slice(0, 200) };
     doc.thumbnail = thumbnail || undefined;
     if (doc.status !== 'pending') transition(doc, 'pending', { actor: 'owner', user: req.user, reason: 'file replaced' }); // new content is reviewed again
     else logAudit(doc, 'file-replaced', { user: req.user, actor: 'owner' });

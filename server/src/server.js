@@ -22,6 +22,7 @@ import PlaygroundProject from './models/PlaygroundProject.js';
 import { applyVisibilityMigration } from './migrations/playgroundVisibility.js';
 import adminRoutes from './routes/adminRoutes.js';
 import aiRoutes from './routes/aiRoutes.js';
+import appVersionRoutes from './routes/appVersionRoutes.js';
 import searchRoutes from './routes/searchRoutes.js';
 import { allowedOrigins, isAllowedOrigin } from './config/allowedOrigins.js';
 
@@ -108,6 +109,7 @@ app.use('/api/playground', playgroundRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/search', searchRoutes);
+app.use('/api/app-versions', appVersionRoutes);
 
 
 app.use((req, res) => {
@@ -126,8 +128,10 @@ app.use((err, _req, res, _next) => {
 });
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`API running on port ${PORT}`);
   console.log(`CORS allowlist: ${[...allowedOrigins].join(', ')}`);
 });
+// Large APK uploads on slow connections can exceed Node's 5 minute default.
+server.requestTimeout = 20 * 60 * 1000;
 // console.log(process.env.MONGO_URI);

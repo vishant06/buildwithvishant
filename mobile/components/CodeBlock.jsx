@@ -12,10 +12,10 @@ export default function CodeBlock({ language = "text", content = "" }) {
 
   const TOKEN_COLORS = {
     keyword: "#c084fc",
-    string: colors.mode === "light" ? "#15803d" : "#86efac",
-    number: colors.mode === "light" ? "#b45309" : "#fbbf24",
-    comment: colors.muted,
-    plain: colors.text,
+    string: "#86efac",
+    number: "#fbbf24",
+    comment: "#94a3b8",
+    plain: "#e2e8f0",
   };
 
   const copy = async () => {

@@ -104,6 +104,7 @@ function ThemedStack() {
         <Stack.Screen name="auth/callback" options={{ headerShown: false, gestureEnabled: false }} />
         <Stack.Screen name="notes/[slug]" options={{ title: "" }} />
         <Stack.Screen name="doc/[slug]" options={{ title: "" }} />
+        <Stack.Screen name="upload-notes" options={{ title: "Upload notes" }} />
         <Stack.Screen name="resume" options={{ title: "Resume" }} />
         <Stack.Screen name="contact" options={{ title: "Contact" }} />
         <Stack.Screen name="settings" options={{ title: "Settings" }} />

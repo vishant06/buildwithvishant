@@ -3,12 +3,21 @@ import {
   BookOpen, CalendarDays, Check, Code2, Copy, Download, ExternalLink,
   FileDown, Github, ShieldCheck, Smartphone, Sparkles, Terminal,
 } from 'lucide-react';
+import request from '../services/api.js';
 import Seo from '../components/Seo.jsx';
 import styles from './Download.module.css';
 
-const APK_URL = 'https://github.com/vishant06/buildwithvishant/releases/download/v1.0.0/BuildWithVishant-v1.0.0.apk';
 const RELEASES_URL = 'https://github.com/vishant06/buildwithvishant/releases';
-const SHA256 = '06c1b52a0ca96bdcea99fbac7b6a56ca9d3d4235ff123b0dad0372be414b9d5c';
+// Shown only until the first release is added from the Admin Dashboard.
+const FALLBACK = {
+  version: '1.0.0', releaseTitle: 'First Android release', releaseType: 'stable', releaseDate: '2026-12-19',
+  description: 'The first Android release brings core learning tools to your phone.',
+  downloadUrl: `${RELEASES_URL}/download/v1.0.0/BuildWithVishant-v1.0.0.apk`,
+  sha256: '06c1b52a0ca96bdcea99fbac7b6a56ca9d3d4235ff123b0dad0372be414b9d5c',
+};
+const formatDate = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const formatSize = (bytes) => (bytes ? `${(bytes / 1048576).toFixed(1)} MB` : null);
+const label = (type) => (type === 'beta' ? 'Beta' : 'Stable');
 
 const highlights = [
   { icon: BookOpen, title: 'Programming notes', text: 'Browse guides and community PDFs, search by subject, and save documents for later.' },
@@ -23,7 +32,7 @@ const steps = [
   'Tap Install and open BuildWithVishant when installation finishes.',
 ];
 
-async function copyChecksum() {
+async function copyChecksum(SHA256) {
   if (navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(SHA256);
@@ -57,10 +66,25 @@ export default function DownloadPage() {
 
   useEffect(() => () => window.clearTimeout(resetTimer.current), []);
 
+  const [releases, setReleases] = useState(null);
+  const [error, setError] = useState('');
+  const load = () => request('/app-versions')
+    .then((data) => { setReleases(data); setError(''); })
+    .catch((e) => setError(e.message));
+  useEffect(() => {
+    load();
+    window.addEventListener('focus', load); // picks up newly published releases
+    return () => window.removeEventListener('focus', load);
+  }, []);
+  const latest = releases?.[0] || (releases || error ? FALLBACK : null);
+  const older = releases?.slice(1) || [];
+
+  if (!latest) return <p className="notice" role="status">Loading releases…</p>;
+
   const handleCopy = async () => {
     window.clearTimeout(resetTimer.current);
     try {
-      await copyChecksum();
+      await copyChecksum(latest.sha256);
       setCopyState('copied');
     } catch {
       setCopyState('error');
@@ -70,9 +94,10 @@ export default function DownloadPage() {
 
   return (
     <div className={styles.page}>
+      {error && <p className="notice" role="alert">Could not load the latest releases. Showing v1.0.0. <button type="button" className="btn ghost" onClick={load}>Retry</button></p>}
       <Seo
-        title="Download BuildWithVishant for Android | v1.0.0"
-        description="Download the BuildWithVishant Android APK v1.0.0, explore its learning features, and verify the SHA-256 checksum."
+        title="Download BuildWithVishant for Android"
+        description="Download the latest BuildWithVishant Android APK, explore its learning features, and verify the SHA-256 checksum."
         path="/download"
       />
 
@@ -86,7 +111,7 @@ export default function DownloadPage() {
           <h1 id="download-heading">Your developer learning platform, on Android.</h1>
           <p className={styles.intro}>Explore programming notes, practice in the code playground, and ask the AI learning assistant wherever you study.</p>
           <div className={styles.actions}>
-            <a className="btn primary" href={APK_URL}><Download size={19} aria-hidden="true" /> Download for Android</a>
+            <a className="btn primary" href={latest.downloadUrl}><Download size={19} aria-hidden="true" /> Download APK</a>
             <a className={styles.releaseLink} href={RELEASES_URL}><Github size={17} aria-hidden="true" /> All releases <ExternalLink size={14} aria-hidden="true" /></a>
           </div>
           <p className={styles.caption}><FileDown size={15} aria-hidden="true" /> APK download from GitHub Releases</p>
@@ -110,16 +135,16 @@ export default function DownloadPage() {
       </section>
 
       <section className={styles.facts} aria-label="Release details">
-        <div><Smartphone size={20} aria-hidden="true" /><span>Version<strong>v1.0.0</strong></span></div>
-        <div><FileDown size={20} aria-hidden="true" /><span>APK size<strong>Approx. 99 MB</strong></span></div>
-        <div><CalendarDays size={20} aria-hidden="true" /><span>Released<strong>19 December 2026</strong></span></div>
+        <div><Smartphone size={20} aria-hidden="true" /><span>Latest · {label(latest.releaseType)}<strong>v{latest.version}</strong></span></div>
+        <div><FileDown size={20} aria-hidden="true" /><span>APK size<strong>{formatSize(latest.fileSize) || (latest === FALLBACK ? 'Approx. 99 MB' : '—')}</strong></span></div>
+        <div><CalendarDays size={20} aria-hidden="true" /><span>Released<strong>{formatDate(latest.releaseDate)}</strong></span></div>
       </section>
 
       <section className={styles.section} aria-labelledby="new-heading">
         <div className={styles.sectionHeading}>
-          <span className="eyebrow">Version 1.0.0</span>
-          <h2 id="new-heading">What’s New</h2>
-          <p>The first Android release brings core learning tools to your phone.</p>
+          <span className="eyebrow">Version {latest.version} · {label(latest.releaseType)}</span>
+          <h2 id="new-heading">What’s New: {latest.releaseTitle}</h2>
+          <p style={{ whiteSpace: 'pre-line' }}>{latest.description}</p>
         </div>
         <div className={styles.highlights}>
           {highlights.map(({ icon: Icon, title, text }) => (
@@ -143,13 +168,14 @@ export default function DownloadPage() {
         <p className={styles.note}><ShieldCheck size={19} aria-hidden="true" /> Only install APKs from sources you trust. You can turn off permission to install from this source afterward.</p>
       </section>
 
+      {latest.sha256 && (
       <section className={styles.checksum} aria-labelledby="checksum-heading">
         <div className={styles.checksumHeading}>
           <span className={styles.icon}><ShieldCheck size={21} aria-hidden="true" /></span>
           <div><h2 id="checksum-heading">Verify the APK</h2><p>Compare the downloaded file’s SHA-256 hash with the value below.</p></div>
         </div>
         <div className={styles.hashRow}>
-          <code>{SHA256}</code>
+          <code>{latest.sha256}</code>
           <button type="button" onClick={handleCopy} className={styles.copyButton}>
             {copyState === 'copied' ? <Check size={17} aria-hidden="true" /> : <Copy size={17} aria-hidden="true" />}
             {copyState === 'copied' ? 'Copied' : 'Copy checksum'}
@@ -158,6 +184,24 @@ export default function DownloadPage() {
         <span className={styles.status} role="status">
           {copyState === 'copied' ? 'Checksum copied to clipboard.' : copyState === 'error' ? 'Copy failed. Select and copy the checksum above.' : ''}
         </span>
+      </section>
+      )}
+
+      <section className={styles.section} aria-labelledby="previous-heading">
+        <div className={styles.sectionHeading}>
+          <h2 id="previous-heading">Previous Versions</h2>
+          {!older.length && <p>No previous versions yet.</p>}
+        </div>
+        <div className={styles.highlights}>
+          {older.map((v) => (
+            <article className={styles.card} key={v._id}>
+              <h3>v{v.version} · {label(v.releaseType)}</h3>
+              <p>{formatDate(v.releaseDate)}{v.fileSize ? ` · ${formatSize(v.fileSize)}` : ''}</p>
+              <p style={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{v.description || v.releaseTitle}</p>
+              <p><a className="btn ghost" href={v.downloadUrl}><Download size={16} aria-hidden="true" /> Download v{v.version}</a></p>
+            </article>
+          ))}
+        </div>
       </section>
     </div>
   );

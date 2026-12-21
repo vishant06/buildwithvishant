@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useLocalSearchParams } from "expo-router";
+import { useEffect, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import CommunityTab from "../../components/notes/CommunityTab.jsx";
 import GuidesTab from "../../components/notes/GuidesTab.jsx";
@@ -15,7 +16,11 @@ const TABS = [
 export default function Notes() {
   const { colors } = useAppTheme();
   const styles = getStyles(colors);
+  const params = useLocalSearchParams();
   const [tab, setTab] = useState("guides");
+
+  // "View my uploads" from the upload screen lands here with ?tab=community&view=mine
+  useEffect(() => { if (params.tab === "community") setTab("community"); }, [params.tab, params.t]);
 
   return (
     <Screen>
@@ -26,7 +31,7 @@ export default function Notes() {
           </TouchableOpacity>
         ))}
       </View>
-      {tab === "guides" ? <GuidesTab /> : <CommunityTab />}
+      {tab === "guides" ? <GuidesTab /> : <CommunityTab view={String(params.view || "")} viewKey={String(params.t || "")} />}
     </Screen>
   );
 }

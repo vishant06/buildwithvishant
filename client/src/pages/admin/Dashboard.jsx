@@ -1,3 +1,4 @@
+import AndroidReleases from './AndroidReleases.jsx';
 import DocumentModeration from './DocumentModeration.jsx';
 import {
   Check,
@@ -1208,6 +1209,8 @@ const Dashboard = () => {
           </section>
 
           <DocumentModeration />
+
+          <AndroidReleases />
 
           <section className="panel">
             <h2>Manage Emails</h2>

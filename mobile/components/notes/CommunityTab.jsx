@@ -16,7 +16,7 @@ const SORTS = [
 ];
 
 // Community PDF notes: search, subject filter, sort, endless paging, and the signed-in person's saved list.
-export default function CommunityTab() {
+export default function CommunityTab({ view = "", viewKey = "" }) {
   const router = useRouter();
   const { colors } = useAppTheme();
   const { isAuthenticated } = useAuth();
@@ -27,6 +27,7 @@ export default function CommunityTab() {
   const [subject, setSubject] = useState("");
   const [sort, setSort] = useState("");
   const [saved, setSaved] = useState(false);
+  const [mine, setMine] = useState(false); // the signed-in person's own uploads, including ones still awaiting review
   const [subjects, setSubjects] = useState([]);
   const [items, setItems] = useState([]);
   const [page, setPage] = useState(1);
@@ -43,15 +44,17 @@ export default function CommunityTab() {
   }, [query]);
 
   useEffect(() => { docs.facets().then((f) => setSubjects((f.subjects || []).map((s) => s.name))).catch(() => undefined); }, []);
-  useEffect(() => { if (!isAuthenticated) setSaved(false); }, [isAuthenticated]);
+  useEffect(() => { if (!isAuthenticated) { setSaved(false); setMine(false); } }, [isAuthenticated]);
+  // arriving from the upload screen ("View my uploads")
+  useEffect(() => { if (view === "mine" && isAuthenticated) { setSaved(false); setMine(true); } }, [view, viewKey, isAuthenticated]);
 
   const load = useCallback(async (nextPage = 1, { silent = false } = {}) => {
     const id = ++requestId.current;
     if (nextPage === 1 && !silent) setStatus("loading");
     if (nextPage > 1) setMore(true);
     try {
-      if (saved) {
-        const rows = await docs.bookmarks();
+      if (saved || mine) {
+        const rows = await (mine ? docs.mine() : docs.bookmarks());
         if (id !== requestId.current) return;
         setItems(rows); setPage(1); setPages(1);
       } else {
@@ -66,7 +69,7 @@ export default function CommunityTab() {
     } finally {
       if (id === requestId.current) { setMore(false); setRefreshing(false); }
     }
-  }, [search, subject, sort, saved]);
+  }, [search, subject, sort, saved, mine]);
 
   useEffect(() => { load(1); }, [load]);
   // coming back from the reader: refresh quietly so view counts and the saved list are current
@@ -77,29 +80,40 @@ export default function CommunityTab() {
   return (
     <View style={{ flex: 1 }}>
       <View style={styles.header}>
+        <TouchableOpacity style={styles.uploadButton} onPress={() => router.push(isAuthenticated ? "/upload-notes" : "/login")} accessibilityLabel="Upload notes">
+          <Ionicons name="cloud-upload-outline" size={18} color={colors.accentText} />
+          <Text style={styles.uploadButtonText}>Upload notes</Text>
+        </TouchableOpacity>
         <View style={styles.searchBar}>
           <Ionicons name="search" size={16} color={colors.muted} />
-          <TextInput value={query} onChangeText={setQuery} editable={!saved} placeholder={saved ? "Showing your saved notes" : "Search community notes..."} placeholderTextColor={colors.muted} style={styles.searchInput} returnKeyType="search" />
+          <TextInput value={query} onChangeText={setQuery} editable={!saved && !mine} placeholder={mine ? "Showing your uploads" : saved ? "Showing your saved notes" : "Search community notes..."} placeholderTextColor={colors.muted} style={styles.searchInput} returnKeyType="search" />
           {query ? <TouchableOpacity onPress={() => setQuery("")} accessibilityLabel="Clear search"><Ionicons name="close-circle" size={16} color={colors.muted} /></TouchableOpacity> : null}
         </View>
         <FlatList
           horizontal
-          data={[...(isAuthenticated ? ["__saved"] : []), "", ...subjects]}
+          data={[...(isAuthenticated ? ["__mine", "__saved"] : []), "", ...subjects]}
           keyExtractor={(item) => item || "__all"}
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={{ gap: 8, paddingVertical: 10 }}
           renderItem={({ item }) => {
             const isSaved = item === "__saved";
-            const active = isSaved ? saved : !saved && subject === item;
+            const isMine = item === "__mine";
+            const active = isSaved ? saved : isMine ? mine : !saved && !mine && subject === item;
+            const press = () => {
+              if (isSaved) { setMine(false); setSaved(!saved); }
+              else if (isMine) { setSaved(false); setMine(!mine); }
+              else { setSaved(false); setMine(false); setSubject(item); }
+            };
             return (
-              <TouchableOpacity style={[styles.chip, active && styles.chipActive]} onPress={() => (isSaved ? setSaved(!saved) : (setSaved(false), setSubject(item)))}>
+              <TouchableOpacity style={[styles.chip, active && styles.chipActive]} onPress={press}>
                 {isSaved ? <Ionicons name={saved ? "bookmark" : "bookmark-outline"} size={12} color={active ? colors.accentText : colors.muted} /> : null}
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>{isSaved ? "Saved" : item || "All subjects"}</Text>
+                {isMine ? <Ionicons name="folder-open-outline" size={12} color={active ? colors.accentText : colors.muted} /> : null}
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>{isSaved ? "Saved" : isMine ? "My uploads" : item || "All subjects"}</Text>
               </TouchableOpacity>
             );
           }}
         />
-        {!saved && (
+        {!saved && !mine && (
           <View style={styles.sortRow}>
             {SORTS.map((option) => (
               <TouchableOpacity key={option.id || "match"} onPress={() => setSort(option.id)}>
@@ -119,13 +133,13 @@ export default function CommunityTab() {
           contentContainerStyle={styles.list}
           renderItem={({ item }) => <DocumentCard doc={item} />}
           onEndReachedThreshold={0.4}
-          onEndReached={() => { if (!saved && !more && page < pages) load(page + 1); }}
+          onEndReached={() => { if (!saved && !mine && !more && page < pages) load(page + 1); }}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(1, { silent: true }); }} tintColor={colors.accent} />}
           ListFooterComponent={more ? <ActivityIndicator color={colors.accent} style={{ marginVertical: 12 }} /> : null}
           ListEmptyComponent={
             <EmptyState
-              title={saved ? "No saved notes yet" : filtering ? "No notes match your search" : "No community notes yet"}
-              hint={saved ? "Tap the bookmark in a note to keep it here." : "Be the first to share one."}
+              title={mine ? "You haven't uploaded any notes yet" : saved ? "No saved notes yet" : filtering ? "No notes match your search" : "No community notes yet"}
+              hint={mine ? "Tap Upload notes to share your first PDF." : saved ? "Tap the bookmark in a note to keep it here." : "Be the first to share one."}
             />
           }
         />
@@ -137,6 +151,8 @@ export default function CommunityTab() {
 const getStyles = (colors) =>
   StyleSheet.create({
     header: { paddingHorizontal: 16, paddingTop: 10 },
+    uploadButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.accent, borderRadius: radius.pill, paddingVertical: 11, marginBottom: 10 },
+    uploadButtonText: { color: colors.accentText, fontWeight: "800", fontSize: 14.5 },
     searchBar: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.surfaceSolid, borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 10 },
     searchInput: { flex: 1, color: colors.text, padding: 0 },
     chip: { flexDirection: "row", alignItems: "center", gap: 4, borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 6 },

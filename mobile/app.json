@@ -10,6 +10,7 @@
     "backgroundColor": "#07111f",
     "android": {
       "package": "com.vishant.buildwithvishant",
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "foregroundImage": "./assets/logo-icon.png",
         "backgroundColor": "#07111f"
@@ -27,7 +28,7 @@
         {
           "image": "./assets/logo-splash.png",
           "backgroundColor": "#111820",
-          "imageWidth": 220,
+          "imageWidth": 180,
           "resizeMode": "contain"
         }
       ],

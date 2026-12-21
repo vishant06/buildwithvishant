@@ -40,7 +40,7 @@ test('every endpoint the app calls exists on the server (same method and path)',
   const known = serverRoutes().map(toRegex);
   assert.ok(known.length > 40, `parsed ${known.length} server routes`);
 
-  for (const file of ['admin', 'ai', 'auth', 'contact', 'documents', 'notes', 'playground', 'projects', 'resume']) {
+  for (const file of ['admin', 'ai', 'auth', 'contact', 'documents', 'notes', 'playground', 'resume']) {
     const mod = await import(`../services/${file}.js`);
     for (const [name, fn] of Object.entries(mod)) {
       if (typeof fn !== 'function' || NOT_REQUESTS.has(name)) continue;

@@ -9,7 +9,6 @@ import { absoluteAsset } from "../../services/api.js";
 import { radius } from "../../constants/theme.js";
 
 const LINKS = [
-  { label: "Projects", icon: "briefcase-outline", href: "/projects" },
   { label: "Contact", icon: "mail-outline", href: "/contact" },
   { label: "Settings", icon: "settings-outline", href: "/settings" },
 ];

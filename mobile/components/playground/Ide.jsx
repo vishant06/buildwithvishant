@@ -11,7 +11,6 @@ import CodeEditor from "./CodeEditor.jsx";
 import EditorTabs from "./EditorTabs.jsx";
 import FileExplorer from "./FileExplorer.jsx";
 import OutputPanel from "./OutputPanel.jsx";
-import ProjectsSheet from "./ProjectsSheet.jsx";
 import ShareSheet from "./ShareSheet.jsx";
 import SymbolBar from "./SymbolBar.jsx";
 import Screen from "../Screen.jsx";
@@ -202,7 +201,6 @@ export default function Ide({ store, client, isAuthenticated, onLogin }) {
   const [drawer, setDrawer] = useState(false);
   const [menu, setMenu] = useState(false);
   const [nodeMenu, setNodeMenu] = useState(null);
-  const [projects, setProjects] = useState(false);
   const [share, setShare] = useState(false);
   const [langSheet, setLangSheet] = useState(null); // "switch" | "new"
   const [moveFor, setMoveFor] = useState(null);
@@ -259,42 +257,19 @@ export default function Ide({ store, client, isAuthenticated, onLogin }) {
     ];
   };
 
-  // projects
-  const openProject = (id) => guardWork(async () => {
-    setProjects(false);
-    setBusy("Opening project...");
-    try {
-      const { ws: opened, project } = await loadWorkspace(client, id);
-      replace(opened, metaFrom(project));
-      setSaveState("saved"); setConflict(null); conflictKey.current = ""; setLines([]); setStatus(""); setPanelOpen(false);
-    } catch (error) { flash(error.message); } finally { setBusy(""); }
-  });
-  const openPublic = async (input) => {
-    const slug = String(input).trim().replace(/[?#].*$/, "").replace(/\/+$/, "").split("/").pop();
-    if (!slug) throw new Error("Paste a Playground link or its code.");
-    const project = await client.getPublicProject(slug);
-    if (project.projectId && isAuthenticated) return openProject(project.projectId);
-    guardWork(() => {
-      replace(S.workspaceFrom({ name: `${project.title} (copy)`.slice(0, 100), language: project.language || "web", files: project.workspace.files, entryFile: project.workspace.entryFile, saved: false }), { myRole: "owner", visibility: "private", publicSlug: null });
-      setProjects(false); setSaveState("idle");
-      flash(project.hiddenFileCount ? `Opened a copy. ${project.hiddenFileCount} private file(s) were hidden by the owner's settings.` : "Opened a copy. Save it to add it to your account.");
-    });
-  };
-  const startNew = (language) => guardWork(() => { replace(S.templateWorkspace(language), { myRole: "owner", visibility: "private", publicSlug: null }); setSaveState("idle"); setLangSheet(null); setProjects(false); setLines([]); setStatus(""); setConflict(null); });
-  const deleteProject = (item, reload) => setConfirm({
-    title: "Delete project?", message: `Permanently delete "${item.title}" from your account (and the website)? This cannot be undone.`, confirmLabel: "Delete", danger: true,
+  const startNew = (language) => guardWork(() => { replace(S.templateWorkspace(language), { myRole: "owner", visibility: "private", publicSlug: null }); setSaveState("idle"); setLangSheet(null); setLines([]); setStatus(""); setConflict(null); });
+  const leaveProject = (item, done) => setConfirm({
+    title: "Leave project?", message: "You will lose access until the owner adds you again.",
+    confirmLabel: "Leave", danger: true,
     onConfirm: async () => {
       setConfirm(null);
       try {
-        await client.deleteProject(item._id);
-        if (wsRef.current.projectId === item._id) commit((s) => ({ ...s, projectId: null, serverUpdatedAt: null, baseline: {}, baselineMeta: null }));
-        flash("Project deleted."); reload();
+        await client.leaveProject(item._id);
+        if (wsRef.current.projectId === item._id) startNew(wsRef.current.language);
+        flash("You left the project.");
+        done();
       } catch (error) { flash(error.message); }
     },
-  });
-  const leaveProject = (item, reload) => setConfirm({
-    title: "Leave project?", message: `You will lose access to "${item.title}" until the owner adds you again.`, confirmLabel: "Leave", danger: true,
-    onConfirm: async () => { setConfirm(null); try { await client.leaveProject(item._id); if (wsRef.current.projectId === item._id) startNew(wsRef.current.language); flash("You left the project."); reload(); } catch (error) { flash(error.message); } },
   });
 
   // language switch: the current project is set aside (not lost) and comes back if you pick its language again
@@ -329,12 +304,12 @@ export default function Ide({ store, client, isAuthenticated, onLogin }) {
         guardWork(() => {
           const language = detectProjectLanguage(upload.files.map((f) => f.path), wsRef.current.language);
           replace(S.workspaceFrom({ name: upload.name, language, files: upload.files.map((f) => ({ path: f.path, type: "file", content: f.content })), saved: false }), { myRole: "owner", visibility: "private", publicSlug: null });
-          setProjects(false); setSaveState("idle"); finish(`Imported ${upload.files.length} files as a new project.`);
+          setSaveState("idle"); finish(`Imported ${upload.files.length} files as a new project.`);
         });
       } else {
         if (readOnly) return flash("You have view-only access to this project.");
         commit((s) => S.addFiles(s, "", upload.files).ws);
-        setProjects(false); finish(`Added ${upload.files.length} file(s).`);
+        finish(`Added ${upload.files.length} file(s).`);
       }
     } catch (error) { flash(error.message); } finally { setBusy(""); }
   };
@@ -430,7 +405,7 @@ export default function Ide({ store, client, isAuthenticated, onLogin }) {
         <View style={styles.drawerLayer} pointerEvents="box-none">
           <TouchableOpacity style={styles.drawerBackdrop} activeOpacity={1} onPress={() => setDrawer(false)} accessibilityLabel="Close explorer" />
           <View style={styles.drawer}>
-            <FileExplorer ws={ws} readOnly={readOnly} onOpenFile={(id) => { apply((s) => S.openFile(s, id)); setDrawer(false); }} onToggleFolder={(id) => apply((s) => S.toggleFolder(s, id))} onMenu={setNodeMenu} onNewFile={guardEdit(newFile)} onNewFolder={guardEdit(newFolder)} onProjects={() => { setDrawer(false); setProjects(true); }} />
+            <FileExplorer ws={ws} readOnly={readOnly} onOpenFile={(id) => { apply((s) => S.openFile(s, id)); setDrawer(false); }} onToggleFolder={(id) => apply((s) => S.toggleFolder(s, id))} onMenu={setNodeMenu} onNewFile={guardEdit(newFile)} onNewFolder={guardEdit(newFolder)} />
           </View>
         </View>
       )}
@@ -441,7 +416,6 @@ export default function Ide({ store, client, isAuthenticated, onLogin }) {
         title="Playground"
         onClose={() => setMenu(false)}
         actions={[
-          { label: "Projects", icon: "albums-outline", hint: isAuthenticated ? "Open, create or delete saved projects" : "Log in to see your saved projects", onPress: () => setProjects(true) },
           { label: "Language", icon: "language-outline", hint: languageLabel(ws.language), onPress: () => setLangSheet("switch") },
           { label: "Share and collaborators", icon: "people-outline", hint: ws.projectId ? `${meta.visibility === "public" ? "Public link on" : "Private"}` : "Save the project first", onPress: () => (isAuthenticated ? setShare(true) : onLogin()) },
           { label: "Sync now", icon: "sync-outline", hint: "Check for changes made on the website", disabled: !ws.projectId, onPress: () => pull({ quiet: false }) },
@@ -454,7 +428,6 @@ export default function Ide({ store, client, isAuthenticated, onLogin }) {
           { label: "Focus mode", icon: "expand-outline", hint: "Hide the toolbar and output for more room", onPress: () => setFocusMode(true) },
           { label: "Copy file contents", icon: "clipboard-outline", disabled: !activeNode, onPress: async () => { await syncEditor(); const node = S.nodeById(wsRef.current, wsRef.current.activeId); if (node) { await Clipboard.setStringAsync(node.content || ""); flash(`Copied ${node.path}.`); } } },
           { label: "Clear this file", icon: "backspace-outline", danger: true, disabled: !activeNode || readOnly, onPress: () => setConfirm({ title: "Clear file?", message: `Remove all text from ${activeNode?.path}?`, confirmLabel: "Clear", danger: true, onConfirm: () => { const id = wsRef.current.activeId; apply((s) => S.editFile(s, id, "")); setEditorRev((n) => n + 1); setConfirm(null); } }) },
-          meta.myRole !== "owner" && ws.projectId && { label: "Leave project", icon: "exit-outline", danger: true, onPress: () => leaveProject({ _id: ws.projectId, title: ws.name }, () => {}) },
         ]}
       />
       <Sheet visible={Boolean(langSheet)} onClose={() => setLangSheet(null)} title={langSheet === "new" ? "New project: choose a language" : "Switch language"}>
@@ -485,7 +458,6 @@ export default function Ide({ store, client, isAuthenticated, onLogin }) {
         onConfirm={resolveOverwrite}
         onClose={() => setConflict(null)}
       />
-      <ProjectsSheet visible={projects} onClose={() => setProjects(false)} client={client} isAuthenticated={isAuthenticated} currentId={ws.projectId} onOpen={openProject} onOpenPublic={openPublic} onNew={() => setLangSheet("new")} onImport={importFiles} onDelete={deleteProject} onLeave={leaveProject} onLogin={() => { setProjects(false); onLogin(); }} />
       <ShareSheet visible={share} onClose={() => setShare(false)} client={client} ws={ws} meta={meta} onMeta={(next) => setMeta((m) => ({ ...m, ...next }))} onLeave={() => leaveProject({ _id: ws.projectId, title: ws.name }, () => {})} />
     </Screen>
   );

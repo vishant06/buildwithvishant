@@ -56,9 +56,9 @@ Legend: ✅ implemented in code · 🟡 partly · ⛔ not built / not available 
 | Google / GitHub sign-in | 🟡 | Code complete; needs a dev-client/standalone build **and** OAuth credentials set on the backend |
 | Forgot / reset password | ⛔ | The backend has no such endpoint, so there is no UI |
 | Edit profile / change avatar | ⛔ | No backend endpoint (the website is read-only too) |
-| Home, Projects, Resume, Contact, Settings (Light/Dark/System theme) | ✅ | |
+| Home, Resume, Contact, Settings (Light/Dark/System theme) | ✅ | The website's Projects section is intentionally not part of the app |
 | Guides (block-based notes) | ✅ | List, search, category filter, detail with highlighted code, PDF export of a guide |
-| Community PDF notes | 🟡 | Browse, search, subject filter, sort, paging, Saved list, in-app PDF reader, bookmark, download/share, related notes, report, study assistant. **Not built yet:** upload, "My contributions", "Try in Playground" (next after the Playground) |
+| Community PDF notes | 🟡 | Browse, search, subject filter, sort, paging, Saved list, in-app PDF reader, bookmark, download/share, related notes, report, study assistant. **Upload notes** (PDF picker, title / subject / category / description / semester, progress, server-side moderation) and a **My uploads** filter (shows pending notes too). **Not built yet:** full "My contributions" dashboard (edit / replace / resubmit), "Try in Playground" |
 | Admin | 🟡 | Guides (create/edit/delete), users (role/edit/delete), contact messages. **Not built yet:** community-note moderation (the API client exists in `services/documents.js`) |
 | AI chat | ✅ | Chat, save, history, delete |
 | Playground (multi-file IDE) | ✅ | See [Playground](#playground-multi-file-ide) below. Verified against the website's real backend code in automated tests; **not yet run on a device** |
@@ -135,3 +135,12 @@ cd server && npm test         # 111 tests incl. adminOnlyRoutes and playgroundMo
 5. Google / GitHub sign-in returns to the app.
 6. Playground: run code; AI: send a message; Contact: send a message.
 7. As an admin: Admin screen loads users, notes and messages; as an ordinary user it does not.
+
+
+## Latest UI changes (not device-tested)
+
+- **Upload notes**: `app/upload-notes.jsx` -> `POST /api/documents` (same endpoint as the website). The server requires a description (10+ chars), a category from its list, a verified email (unless admin) and the "I have the right to share" confirmation; non-admin uploads are *pending* until approved, so they appear under **My uploads** first and in the public list after approval.
+- **Keyboard**: `hooks/useKeyboardOverlap.js` pads a screen by exactly the part the keyboard covers (works with Android edge-to-edge); used by the AI chat and the upload form.
+- **Profile tab** shows the signed-in user's photo (`components/TabAvatar.jsx`), initial when there is no photo, person icon when signed out.
+- **Projects** was removed from the app (tab, routes, service). Backend and website are untouched.
+- **Splash / icon**: `assets/logo-splash.png` is now a transparent, white + brand-cyan logo cropped to its content (`imageWidth` 180 keeps it inside Android 12's circular splash mask); `assets/logo-icon.png` is a transparent adaptive-icon foreground.

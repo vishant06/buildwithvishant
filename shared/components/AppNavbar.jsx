@@ -1,4 +1,4 @@
-import { BookOpen, Bot, ChevronDown, Code, FolderGit2, Globe, LogOut, Menu, Moon, Shield, Sun, UserRound, X } from 'lucide-react';
+import { BookOpen, Bot, ChevronDown, Code, Globe, LogOut, Menu, Moon, Shield, Sun, UserRound, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { absoluteAsset } from '../api/request.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -16,7 +16,6 @@ const APP_LABEL = { playground: 'Playground', ai: 'AI' };
 const buildLinks = () => [
   { key: 'main', label: 'Main Site', href: mainUrl('/'), icon: Globe },
   { key: 'notes', label: 'Notes', href: mainUrl('/notes'), icon: BookOpen },
-  { key: 'projects', label: 'Projects', href: mainUrl('/projects'), icon: FolderGit2 },
   { key: 'playground', label: 'Playground', href: appHref(PLAYGROUND_URL), icon: Code },
   { key: 'ai', label: 'AI', href: appHref(AI_URL), icon: Bot },
 ];

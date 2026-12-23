@@ -4,7 +4,7 @@ import { beforeEach, mock, test } from 'node:test';
 
 process.env.JWT_SECRET = 'test-only-otp-secret';
 
-let rows, users, mail;
+let rows, users, mail, mailError;
 
 const key = (email, purpose) => email + ':' + purpose;
 
@@ -115,6 +115,7 @@ mock.module(
   {
     namedExports: {
       sendEmail: async message => {
+        if (mailError) throw mailError;
         mail.push(message);
         return { id: 'test-email-id' };
       },
@@ -130,6 +131,7 @@ beforeEach(() => {
   rows = new Map();
   users = new Map();
   mail = [];
+  mailError = null;
 });
 
 const call = async (fn, body, file) => {
@@ -262,4 +264,13 @@ test('reset responses do not reveal membership and a grant is single use', async
 
   assert.equal((await call(api.finishReset, body)).status, 200);
   assert.equal((await call(api.finishReset, body)).status, 400);
+});
+
+test('a failed signup email returns 502 and allows an immediate retry', async () => {
+  mailError = new Error('Resend is down');
+  assert.equal((await signup()).status, 502);
+  assert.equal(rows.size, 0);
+
+  mailError = null;
+  assert.equal((await signup()).status, 200);
 });

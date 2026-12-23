@@ -12,7 +12,7 @@ const clientUrl = () => {
   return (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/$/, '');
 };
 
-export const sendEmail = async ({ to, subject, text, html }) => {
+export const sendEmail = async ({ to, subject, text, html, replyTo }) => {
   if (!isEmailConfigured()) {
     throw new Error('Resend email configuration is missing.');
   }
@@ -28,7 +28,8 @@ export const sendEmail = async ({ to, subject, text, html }) => {
       to: Array.isArray(to) ? to : [to],
       subject,
       text,
-      ...(html ? { html } : {})
+      ...(html ? { html } : {}),
+      ...(replyTo ? { reply_to: replyTo } : {})
     }),
     signal: AbortSignal.timeout(15000)
   });

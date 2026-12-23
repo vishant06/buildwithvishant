@@ -1,25 +1,17 @@
-import { getTransporter, isSmtpConfigured } from '../services/emailService.js';
+import { isEmailConfigured, sendEmail } from '../services/emailService.js';
 import Message from '../models/Message.js';
 
 // Sends the contact-form notification email and reports real success/failure
 // (instead of swallowing errors) so the controller can tell the client the
 // truth about delivery status.
-//
-// Note: this used to call `transporter.verify()` before `sendMail()`. That
-// meant every failure paid the connection timeout twice (once for verify,
-// once for send) before the request ever responded. `sendMail()` alone
-// already reports connection failures just as clearly, so verify() was
-// removed rather than duplicating the wait.
 const sendContactEmail = async (payload) => {
-  if (!isSmtpConfigured()) {
-    console.warn('SMTP env vars missing; message saved without email delivery.');
+  if (!isEmailConfigured()) {
+    console.warn('Resend env vars missing; message saved without email delivery.');
     return false;
   }
 
-  const transporter = getTransporter();
   try {
-    await transporter.sendMail({
-      from: `"Portfolio Contact" <${process.env.SMTP_USER}>`,
+    await sendEmail({
       to: process.env.CONTACT_RECEIVER_EMAIL || 'kumarvishant602@gmail.com',
       replyTo: payload.email,
       subject: `Portfolio inquiry: ${payload.subject}`,
@@ -28,12 +20,7 @@ const sendContactEmail = async (payload) => {
     console.log('✅ Contact email sent');
     return true;
   } catch (err) {
-    // ETIMEDOUT at the CONN stage (before auth) almost always means the SMTP
-    // port itself is unreachable from this host — e.g. a hosting platform
-    // blocking outbound SMTP traffic — not a bad SMTP_USER/SMTP_PASS. Logging
-    // the code/command distinctly makes that easy to tell apart from an auth
-    // failure at a glance. Never logs SMTP_PASS.
-    console.error(`❌ Contact email failed (code: ${err.code || 'unknown'}, command: ${err.command || 'n/a'}):`, err.message);
+    console.error('❌ Contact email failed:', err.message);
     return false;
   }
 };

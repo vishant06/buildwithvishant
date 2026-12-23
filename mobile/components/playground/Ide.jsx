@@ -11,6 +11,7 @@ import CodeEditor from "./CodeEditor.jsx";
 import EditorTabs from "./EditorTabs.jsx";
 import FileExplorer from "./FileExplorer.jsx";
 import OutputPanel from "./OutputPanel.jsx";
+import ProjectsSheet from "./ProjectsSheet.jsx";
 import ShareSheet from "./ShareSheet.jsx";
 import SymbolBar from "./SymbolBar.jsx";
 import Screen from "../Screen.jsx";
@@ -53,7 +54,9 @@ export default function Ide({ store, client, isAuthenticated, onLogin }) {
   // commit() throws on invalid input (the prompt sheets show the message); apply() reports it as a toast.
   const commit = useCallback((fn) => { const next = fn(wsRef.current); wsRef.current = next; setWs(next); return next; }, []);
   const apply = useCallback((fn) => { try { commit(fn); return true; } catch (error) { flash(error.message); return false; } }, [commit, flash]);
-  const replace = useCallback((next, nextMeta) => { wsRef.current = next; setWs(next); setEditorRev((n) => n + 1); if (nextMeta) setMeta(nextMeta); }, []);
+  // counts whole-workspace swaps, so a late save / sync reply is never applied to a different project
+  const generation = useRef(0);
+  const replace = useCallback((next, nextMeta) => { generation.current += 1; wsRef.current = next; setWs(next); setEditorRev((n) => n + 1); if (nextMeta) setMeta(nextMeta); }, []);
   const guardEdit = useCallback((fn) => (...args) => (readOnly ? flash("You have view-only access to this project.") : fn(...args)), [readOnly, flash]);
 
   // restore this account's draft once
@@ -111,11 +114,13 @@ export default function Ide({ store, client, isAuthenticated, onLogin }) {
     if (!isAuthenticated) { if (!auto) onLogin(); return false; }
     await syncEditor();
     const snapshot = wsRef.current;
+    const opened = generation.current;
     if (S.nodeById(snapshot, snapshot.activeId) === null && !snapshot.nodes.length) { if (!auto) flash("Nothing to save yet."); return false; }
     saving.current = true;
     setSaveState("saving");
     try {
       const { ws: marked, project } = await saveWorkspace(client, snapshot, { force });
+      if (opened !== generation.current) return true; // saved, but another project is on screen now
       const current = wsRef.current;
       if (current.nodes === snapshot.nodes && current.name === snapshot.name && current.entryId === snapshot.entryId) commit(() => marked);
       else commit((s) => ({ ...s, projectId: marked.projectId, serverUpdatedAt: marked.serverUpdatedAt, baseline: marked.baseline, baselineMeta: marked.baselineMeta }));
@@ -126,6 +131,7 @@ export default function Ide({ store, client, isAuthenticated, onLogin }) {
       if (!auto) flash("Saved to your account.");
       return true;
     } catch (error) {
+      if (opened !== generation.current) { flash(error.message); return false; }
       if (error.conflict) {
         conflictKey.current = `${snapshot.projectId}:${snapshot.serverUpdatedAt}`;
         setConflict({ message: error.message });
@@ -152,8 +158,10 @@ export default function Ide({ store, client, isAuthenticated, onLogin }) {
   const pull = useCallback(async ({ quiet = true } = {}) => {
     const current = wsRef.current;
     if (!current.projectId || !isAuthenticated || saving.current) return;
+    const opened = generation.current;
     try {
       const result = await pullLatest(client, current);
+      if (opened !== generation.current) return;
       if (result.project) setMeta(metaFrom(result.project));
       if (result.status === "updated") { replace(result.ws, result.project ? metaFrom(result.project) : undefined); setSaveState("saved"); flash("Updated with the latest version from your account."); }
       else if (result.status === "conflict") { conflictKey.current = `${current.projectId}:${current.serverUpdatedAt}`; setConflict({ serverWs: result.serverWs, serverMeta: metaFrom(result.project), message: "This project was changed on the website or another device while you have unsaved changes here." }); setSaveState("conflict"); }
@@ -201,6 +209,7 @@ export default function Ide({ store, client, isAuthenticated, onLogin }) {
   const [drawer, setDrawer] = useState(false);
   const [menu, setMenu] = useState(false);
   const [nodeMenu, setNodeMenu] = useState(null);
+  const [projects, setProjects] = useState(false);
   const [share, setShare] = useState(false);
   const [langSheet, setLangSheet] = useState(null); // "switch" | "new"
   const [moveFor, setMoveFor] = useState(null);
@@ -267,6 +276,23 @@ export default function Ide({ store, client, isAuthenticated, onLogin }) {
       isFile && ws.language !== "web" && { label: ws.entryId === node.id ? "This is the entry file" : "Set as entry file", icon: "play-circle-outline", disabled: ws.entryId === node.id, hint: "The file Run starts with.", onPress: guardEdit(() => apply((s) => S.setEntry(s, node.id))) },
       { label: "Delete", icon: "trash-outline", danger: true, onPress: guardEdit(() => deleteNode(node)) },
     ];
+  };
+
+  // open a saved project (mine or shared) in the editor; unsaved work is asked about first
+  const openProject = async (id) => {
+    setProjects(false);
+    editor.current?.blur();
+    await syncEditor();
+    guardWork(async () => {
+      const opened = generation.current;
+      setBusy("Opening project...");
+      try {
+        const { ws: next, project } = await loadWorkspace(client, id);
+        if (opened !== generation.current) return;
+        replace(next, metaFrom(project));
+        setSaveState("saved"); setConflict(null); conflictKey.current = ""; setLines([]); setStatus(""); setPanelOpen(false);
+      } catch (error) { flash(error.message); } finally { setBusy(""); }
+    });
   };
 
   const startNew = (language) => guardWork(() => { replace(S.templateWorkspace(language), { myRole: "owner", visibility: "private", publicSlug: null }); setSaveState("idle"); setLangSheet(null); setLines([]); setStatus(""); setConflict(null); });
@@ -419,7 +445,7 @@ export default function Ide({ store, client, isAuthenticated, onLogin }) {
         <View style={styles.drawerLayer} pointerEvents="box-none">
           <TouchableOpacity style={styles.drawerBackdrop} activeOpacity={1} onPress={() => setDrawer(false)} accessibilityLabel="Close explorer" />
           <View style={styles.drawer}>
-            <FileExplorer ws={ws} readOnly={readOnly} onOpenFile={(id) => { apply((s) => S.openFile(s, id)); setDrawer(false); }} onToggleFolder={(id) => apply((s) => S.toggleFolder(s, id))} onMenu={setNodeMenu} onNewFile={guardEdit(newFile)} onNewFolder={guardEdit(newFolder)} onClose={() => setDrawer(false)} />
+            <FileExplorer ws={ws} readOnly={readOnly} onOpenFile={(id) => { apply((s) => S.openFile(s, id)); setDrawer(false); }} onToggleFolder={(id) => apply((s) => S.toggleFolder(s, id))} onMenu={setNodeMenu} onNewFile={guardEdit(newFile)} onNewFolder={guardEdit(newFolder)} onClose={() => setDrawer(false)} onProjects={() => { setDrawer(false); setProjects(true); }} />
           </View>
         </View>
       )}
@@ -431,6 +457,7 @@ export default function Ide({ store, client, isAuthenticated, onLogin }) {
         title="Playground"
         onClose={() => setMenu(false)}
         actions={[
+          { label: "Saved projects", icon: "albums-outline", hint: isAuthenticated ? "Open your projects and ones shared with you" : "Log in to see your saved projects", onPress: () => setProjects(true) },
           { label: "Language", icon: "language-outline", hint: languageLabel(ws.language), onPress: () => setLangSheet("switch") },
           { label: "Share and collaborators", icon: "people-outline", hint: ws.projectId ? `${meta.visibility === "public" ? "Public link on" : "Private"}` : "Save the project first", onPress: () => (isAuthenticated ? setShare(true) : onLogin()) },
           { label: "Sync now", icon: "sync-outline", hint: "Check for changes made on the website", disabled: !ws.projectId, onPress: () => pull({ quiet: false }) },
@@ -473,6 +500,7 @@ export default function Ide({ store, client, isAuthenticated, onLogin }) {
         onConfirm={resolveOverwrite}
         onClose={() => setConflict(null)}
       />
+      <ProjectsSheet visible={projects} onClose={() => setProjects(false)} client={client} isAuthenticated={isAuthenticated} currentId={ws.projectId} onOpen={openProject} onLogin={() => { setProjects(false); onLogin(); }} />
       <ShareSheet visible={share} onClose={() => setShare(false)} client={client} ws={ws} meta={meta} onMeta={(next) => setMeta((m) => ({ ...m, ...next }))} onLeave={() => leaveProject({ _id: ws.projectId, title: ws.name }, () => {})} />
     </Screen>
   );

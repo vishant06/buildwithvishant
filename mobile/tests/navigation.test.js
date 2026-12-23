@@ -73,10 +73,17 @@ test('app and splash image assets: the splash logo is a real transparent PNG', (
   assert.equal(png[25], 6, 'colour type 6 = RGBA (has an alpha channel)');
 });
 
-test('Playground cannot open the removed Projects sheet', () => {
-  assert.equal(existsSync(join(root, 'components/playground/ProjectsSheet.jsx')), false);
-  assert.doesNotMatch(read('components/playground/Ide.jsx'), /ProjectsSheet|setProjects\(|label: "Projects"/);
-  assert.doesNotMatch(read('components/playground/FileExplorer.jsx'), /onProjects|accessibilityLabel="Projects"/);
+test('Playground can browse saved projects and open one', () => {
+  const ide = read('components/playground/Ide.jsx');
+  assert.match(ide, /label: "Saved projects"/);
+  assert.match(ide, /<ProjectsSheet [^\n]*onOpen=\{openProject\}/);
+  assert.match(ide, /onProjects=/);
+  assert.match(read('components/playground/FileExplorer.jsx'), /accessibilityLabel="Saved projects"/);
+});
+
+test('a late save or sync reply is ignored after another project was opened', () => {
+  const ide = read('components/playground/Ide.jsx');
+  assert.equal(ide.match(/opened !== generation\.current/g).length, 4);
 });
 
 test('Back returns to the previous tab, and closes the Playground explorer first', () => {

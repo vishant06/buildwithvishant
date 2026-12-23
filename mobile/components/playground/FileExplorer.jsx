@@ -29,7 +29,7 @@ const visibleRows = (nodes, expanded) => {
   return rows;
 };
 
-export default function FileExplorer({ ws, readOnly, onOpenFile, onToggleFolder, onMenu, onNewFile, onNewFolder, onClose }) {
+export default function FileExplorer({ ws, readOnly, onOpenFile, onToggleFolder, onMenu, onNewFile, onNewFolder, onClose, onProjects }) {
   const { colors } = useAppTheme();
   const styles = getStyles(colors);
   const rows = visibleRows(ws.nodes, ws.expanded);
@@ -48,6 +48,7 @@ export default function FileExplorer({ ws, readOnly, onOpenFile, onToggleFolder,
               <TouchableOpacity onPress={() => onNewFolder(targetDir)} hitSlop={8} accessibilityLabel="New folder"><Ionicons name="folder-outline" size={19} color={colors.text} /></TouchableOpacity>
             </>
           )}
+          <TouchableOpacity onPress={onProjects} hitSlop={8} accessibilityLabel="Saved projects"><Ionicons name="albums-outline" size={19} color={colors.text} /></TouchableOpacity>
           <TouchableOpacity onPress={onClose} hitSlop={8} accessibilityLabel="Close explorer panel"><Ionicons name="close" size={20} color={colors.text} /></TouchableOpacity>
         </View>
       </View>

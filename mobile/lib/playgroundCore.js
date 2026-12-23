@@ -217,3 +217,12 @@ export const createDraftStore = (backend, namespace) => {
     },
   };
 };
+
+// ---- saved projects list ------------------------------------------------------------------------------------------
+
+// My projects and projects shared with me, fetched together with the signed-in account's token.
+export const fetchSavedProjects = async (client) => {
+  const [mine, shared] = await Promise.all([client.myProjects(), client.sharedWithMe()]);
+  if (!Array.isArray(mine) || !Array.isArray(shared)) throw new Error("The server sent an unexpected project list. Please try again.");
+  return { mine, shared };
+};

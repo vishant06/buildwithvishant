@@ -1,8 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Link, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import Logo from "../components/Logo.jsx";
+import KeyboardForm, { FormInput } from "../components/KeyboardForm.jsx";
 import Screen from "../components/Screen.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useAppTheme } from "../context/ThemeContext.jsx";
@@ -63,7 +64,7 @@ export default function Login() {
 
   return (
     <Screen>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.form}>
+      <KeyboardForm contentContainerStyle={styles.form}>
         <View style={styles.logoWrap}><Logo size={56} /></View>
         <Text style={styles.title}>Welcome back</Text>
         <Text style={styles.subtitle}>Log in to continue learning.</Text>
@@ -91,7 +92,7 @@ export default function Login() {
           <View style={styles.dividerLine} />
         </View>
 
-        <TextInput
+        <FormInput
           value={email}
           onChangeText={setEmail}
           placeholder="Email"
@@ -100,7 +101,7 @@ export default function Login() {
           keyboardType="email-address"
           style={styles.input}
         />
-        <TextInput
+        <FormInput
           value={password}
           onChangeText={setPassword}
           placeholder="Password"
@@ -119,14 +120,14 @@ export default function Login() {
         <Link href="/signup" style={styles.link}>
           <Text style={styles.linkText}>Don't have an account? Sign up</Text>
         </Link>
-      </KeyboardAvoidingView>
+      </KeyboardForm>
     </Screen>
   );
 }
 
 const getStyles = (colors) =>
   StyleSheet.create({
-    form: { flex: 1, padding: 24, justifyContent: "center", gap: 12 },
+    form: { flexGrow: 1, padding: 24, justifyContent: "center", gap: 12 },
     logoWrap: { alignItems: "center", marginBottom: 8 },
     title: { color: colors.text, fontSize: 26, fontWeight: "800", textAlign: "center" },
     subtitle: { color: colors.muted, marginBottom: 8, textAlign: "center" },

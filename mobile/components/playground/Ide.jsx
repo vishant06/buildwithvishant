@@ -5,7 +5,7 @@ import { File, Paths } from "expo-file-system";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Keyboard, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, AppState, BackHandler, Keyboard, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { ConfirmSheet, ActionSheet, PromptSheet, Sheet } from "./Sheets.jsx";
 import CodeEditor from "./CodeEditor.jsx";
 import EditorTabs from "./EditorTabs.jsx";
@@ -215,6 +215,18 @@ export default function Ide({ store, client, isAuthenticated, onLogin }) {
     return () => { a.remove(); b.remove(); };
   }, []);
 
+  // The explorer is an overlay: the editor stays mounted underneath, so text, tabs and undo history are untouched.
+  const openExplorer = () => { editor.current?.blur(); Keyboard.dismiss(); setDrawer(true); };
+  // Android Back (button or gesture) closes the explorer first. Registered only while it is open and this tab is
+  // focused, so otherwise Back goes to the previous screen as usual.
+  useFocusEffect(useCallback(() => {
+    if (!drawer) return undefined;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => { setDrawer(false); return true; });
+    return () => sub.remove();
+  }, [drawer]));
+  // leaving the tab closes it too
+  useFocusEffect(useCallback(() => () => setDrawer(false), []));
+
   const ask = (config) => setPrompt(config);
   // Asks before throwing away work that is not saved anywhere.
   const guardWork = (go) => {
@@ -352,7 +364,7 @@ export default function Ide({ store, client, isAuthenticated, onLogin }) {
     <Screen>
       {!focusMode && (
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => setDrawer(true)} hitSlop={8} accessibilityLabel="Open file explorer"><Ionicons name="menu" size={24} color={colors.text} /></TouchableOpacity>
+          <TouchableOpacity onPress={() => (drawer ? setDrawer(false) : openExplorer())} hitSlop={8} accessibilityLabel={drawer ? "Close file explorer" : "Open file explorer"}><Ionicons name={drawer ? "close" : "menu"} size={24} color={colors.text} /></TouchableOpacity>
           <TouchableOpacity style={{ flex: 1 }} onPress={guardEdit(() => ask({ title: "Project name", initial: ws.name, confirmLabel: "Rename", onSubmit: (text) => { commit((s) => S.setName(s, text)); setPrompt(null); } }))} accessibilityLabel="Rename project">
             <Text style={styles.title} numberOfLines={1}>{ws.name}</Text>
             <Text style={[styles.subtitle, { color: statusColor }]} numberOfLines={1}>{languageLabel(ws.language)} · {statusText}</Text>
@@ -367,6 +379,8 @@ export default function Ide({ store, client, isAuthenticated, onLogin }) {
           <TouchableOpacity onPress={() => setMenu(true)} hitSlop={8} accessibilityLabel="More actions"><Ionicons name="ellipsis-vertical" size={22} color={colors.text} /></TouchableOpacity>
         </View>
       )}
+      {/* Everything below the header. The explorer covers only this area, so its toggle stays reachable. */}
+      <View style={{ flex: 1 }}>
       {!focusMode && <EditorTabs ws={ws} onActivate={(id) => apply((s) => S.activate(s, id))} onClose={(id) => { apply((s) => S.closeTab(s, id)); }} />}
 
       <View style={{ flex: 1 }}>
@@ -378,7 +392,7 @@ export default function Ide({ store, client, isAuthenticated, onLogin }) {
             <Text style={styles.emptyTitle}>No file open</Text>
             <Text style={styles.emptyHint}>Open a file from the explorer, or create one.</Text>
             <View style={{ flexDirection: "row", gap: 8 }}>
-              <TouchableOpacity style={styles.chipBtn} onPress={() => setDrawer(true)}><Text style={styles.chipBtnText}>Explorer</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.chipBtn} onPress={openExplorer}><Text style={styles.chipBtnText}>Explorer</Text></TouchableOpacity>
               {!readOnly && <TouchableOpacity style={styles.chipBtn} onPress={() => newFile("")}><Text style={styles.chipBtnText}>New file</Text></TouchableOpacity>}
             </View>
           </View>
@@ -405,10 +419,11 @@ export default function Ide({ store, client, isAuthenticated, onLogin }) {
         <View style={styles.drawerLayer} pointerEvents="box-none">
           <TouchableOpacity style={styles.drawerBackdrop} activeOpacity={1} onPress={() => setDrawer(false)} accessibilityLabel="Close explorer" />
           <View style={styles.drawer}>
-            <FileExplorer ws={ws} readOnly={readOnly} onOpenFile={(id) => { apply((s) => S.openFile(s, id)); setDrawer(false); }} onToggleFolder={(id) => apply((s) => S.toggleFolder(s, id))} onMenu={setNodeMenu} onNewFile={guardEdit(newFile)} onNewFolder={guardEdit(newFolder)} />
+            <FileExplorer ws={ws} readOnly={readOnly} onOpenFile={(id) => { apply((s) => S.openFile(s, id)); setDrawer(false); }} onToggleFolder={(id) => apply((s) => S.toggleFolder(s, id))} onMenu={setNodeMenu} onNewFile={guardEdit(newFile)} onNewFolder={guardEdit(newFolder)} onClose={() => setDrawer(false)} />
           </View>
         </View>
       )}
+      </View>
 
       <ActionSheet visible={Boolean(nodeMenu)} title={nodeMenu?.path || ""} actions={nodeMenu ? nodeActions(nodeMenu) : []} onClose={() => setNodeMenu(null)} />
       <ActionSheet
@@ -421,7 +436,7 @@ export default function Ide({ store, client, isAuthenticated, onLogin }) {
           { label: "Sync now", icon: "sync-outline", hint: "Check for changes made on the website", disabled: !ws.projectId, onPress: () => pull({ quiet: false }) },
           { label: "Import files or ZIP", icon: "download-outline", onPress: importFiles },
           { label: "Export project as ZIP", icon: "share-outline", onPress: exportProject },
-          { label: "Set entry file...", icon: "play-circle-outline", hint: S.entryPath(ws) || "Choose which file Run starts with", disabled: isWeb || readOnly, onPress: () => setDrawer(true) },
+          { label: "Set entry file...", icon: "play-circle-outline", hint: S.entryPath(ws) || "Choose which file Run starts with", disabled: isWeb || readOnly, onPress: openExplorer },
           { label: wrap ? "Word wrap: on" : "Word wrap: off", icon: "return-down-forward-outline", onPress: () => setWrap((v) => !v) },
           { label: `Larger text (${fontSize}px)`, icon: "add-circle-outline", disabled: fontSize >= 24, onPress: () => setFontSize((n) => Math.min(24, n + 1)) },
           { label: "Smaller text", icon: "remove-circle-outline", disabled: fontSize <= 10, onPress: () => setFontSize((n) => Math.max(10, n - 1)) },
@@ -483,8 +498,8 @@ const getStyles = (colors) =>
     statusBar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 12, paddingVertical: 7, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
     statusItem: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
     statusText: { color: colors.muted, fontSize: 12 },
-    drawerLayer: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, flexDirection: "row" },
-    drawer: { position: "absolute", top: 0, left: 0, bottom: 0, width: "82%", maxWidth: 360, backgroundColor: colors.bg, borderRightWidth: 1, borderRightColor: colors.border },
+    drawerLayer: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, flexDirection: "row", zIndex: 10, elevation: 10 },
+    drawer: { position: "absolute", top: 0, left: 0, bottom: 0, width: "80%", maxWidth: 320, backgroundColor: colors.bg, borderRightWidth: 1, borderRightColor: colors.border },
     drawerBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(2,6,23,0.5)" },
     langRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, paddingVertical: 12, paddingHorizontal: 4 },
     langText: { color: colors.text, fontSize: 15, fontWeight: "600" },

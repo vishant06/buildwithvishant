@@ -17,3 +17,14 @@ export const keyboardTopFrom = (event, windowHeight) => {
   if (Number.isFinite(end.height) && Number.isFinite(windowHeight)) return windowHeight - end.height;
   return null;
 };
+
+// Where a form should scroll so the focused field is visible, leaving `below` pixels under it for the next control.
+// All positions are window coordinates. Returns null when no scrolling is needed.
+export const scrollTargetFor = ({ offset, viewTop, viewBottom, inputTop, inputBottom, above = 12, below = 72 }) => {
+  if (![offset, viewTop, viewBottom, inputTop, inputBottom].every(Number.isFinite)) return null;
+  const headroom = inputTop - viewTop - above; // how far up the field can move before it leaves the top
+  const hidden = inputBottom + below - viewBottom;
+  const delta = hidden > 0 ? Math.min(hidden, headroom) : Math.min(0, headroom);
+  const next = Math.max(0, Math.round(offset + delta));
+  return next === Math.round(offset) ? null : next;
+};

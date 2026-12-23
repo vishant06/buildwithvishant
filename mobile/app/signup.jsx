@@ -2,8 +2,9 @@ import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { Link, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { verifySignup } from "../services/auth.js";
+import KeyboardForm, { FormInput } from "../components/KeyboardForm.jsx";
 import Screen from "../components/Screen.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useAppTheme } from "../context/ThemeContext.jsx";
@@ -111,10 +112,10 @@ export default function Signup() {
     <Text style={styles.title}>Email verified</Text>
     <TouchableOpacity style={styles.button} onPress={() => router.replace("/")}><Text style={styles.buttonText}>Continue to the app</Text></TouchableOpacity>
   </View></Screen>;
-  if (otpStep) return <Screen><View style={styles.confirmWrap}>
+  if (otpStep) return <Screen><KeyboardForm contentContainerStyle={styles.confirmWrap}>
     <Text style={styles.title}>Verify your email</Text>
     <Text style={styles.subtitle}>Enter the six-digit code sent to {form.email}. It expires in 10 minutes.</Text>
-    <TextInput style={styles.input} value={code} onChangeText={v => setCode(v.replace(/\D/g, ""))} keyboardType="number-pad" maxLength={6} placeholder="Verification code" placeholderTextColor={colors.muted} />
+    <FormInput style={styles.input} value={code} onChangeText={v => setCode(v.replace(/\D/g, ""))} keyboardType="number-pad" maxLength={6} placeholder="Verification code" placeholderTextColor={colors.muted} />
     {error ? <Text style={styles.error}>{error}</Text> : null}
     <TouchableOpacity style={styles.button} disabled={loading || code.length !== 6} onPress={verify}>
       {loading ? <ActivityIndicator color={colors.accentText} /> : <Text style={styles.buttonText}>Verify and create account</Text>}
@@ -123,12 +124,11 @@ export default function Signup() {
       <Text style={styles.oauthText}>Resend {remaining ? `(${remaining}s)` : "code"}</Text>
     </TouchableOpacity>
     <TouchableOpacity onPress={() => { setOtpStep(false); setError(""); }}><Text style={styles.linkText}>Edit signup details</Text></TouchableOpacity>
-  </View></Screen>;
+  </KeyboardForm></Screen>;
 
   return (
     <Screen>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={styles.form}>
+      <KeyboardForm contentContainerStyle={styles.form}>
           <Text style={styles.title}>Create your account</Text>
           <Text style={styles.subtitle}>Join BuildWithVishant to save progress and use the AI assistant.</Text>
 
@@ -157,11 +157,11 @@ export default function Signup() {
             )}
           </TouchableOpacity>
 
-          <TextInput value={form.name} onChangeText={set("name")} placeholder="Full name" placeholderTextColor={colors.muted} style={styles.input} />
-          <TextInput value={form.username} onChangeText={set("username")} placeholder="Username" placeholderTextColor={colors.muted} autoCapitalize="none" style={styles.input} />
-          <TextInput value={form.email} onChangeText={set("email")} placeholder="Email" placeholderTextColor={colors.muted} autoCapitalize="none" keyboardType="email-address" style={styles.input} />
-          <TextInput value={form.password} onChangeText={set("password")} placeholder="Password (min 8 characters)" placeholderTextColor={colors.muted} secureTextEntry style={styles.input} />
-          <TextInput value={form.confirmPassword} onChangeText={set("confirmPassword")} placeholder="Confirm password" placeholderTextColor={colors.muted} secureTextEntry style={styles.input} />
+          <FormInput value={form.name} onChangeText={set("name")} placeholder="Full name" placeholderTextColor={colors.muted} style={styles.input} />
+          <FormInput value={form.username} onChangeText={set("username")} placeholder="Username" placeholderTextColor={colors.muted} autoCapitalize="none" style={styles.input} />
+          <FormInput value={form.email} onChangeText={set("email")} placeholder="Email" placeholderTextColor={colors.muted} autoCapitalize="none" keyboardType="email-address" style={styles.input} />
+          <FormInput value={form.password} onChangeText={set("password")} placeholder="Password (min 8 characters)" placeholderTextColor={colors.muted} secureTextEntry style={styles.input} />
+          <FormInput value={form.confirmPassword} onChangeText={set("confirmPassword")} placeholder="Confirm password" placeholderTextColor={colors.muted} secureTextEntry style={styles.input} />
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -172,8 +172,7 @@ export default function Signup() {
           <Link href="/login" style={styles.link}>
             <Text style={styles.linkText}>Already have an account? Log in</Text>
           </Link>
-        </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardForm>
     </Screen>
   );
 }
@@ -181,7 +180,7 @@ export default function Signup() {
 const getStyles = (colors) =>
   StyleSheet.create({
     form: { padding: 24, gap: 12 },
-    confirmWrap: { flex: 1, padding: 24, gap: 14, justifyContent: "center" },
+    confirmWrap: { flexGrow: 1, padding: 24, gap: 14, justifyContent: "center" },
     title: { color: colors.text, fontSize: 26, fontWeight: "800" },
     subtitle: { color: colors.muted, marginBottom: 8 },
     oauthButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill, padding: 13, backgroundColor: colors.surfaceSolid },

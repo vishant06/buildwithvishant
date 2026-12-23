@@ -1,7 +1,8 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "expo-router";
-import { ActivityIndicator, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
+import KeyboardForm, { FormInput } from "../components/KeyboardForm.jsx";
 import Screen from "../components/Screen.jsx";
 import { useAppTheme } from "../context/ThemeContext.jsx";
 import { sendReset, verifyReset, finishReset } from "../services/auth.js";
@@ -34,8 +35,8 @@ export default function ForgotPassword() {
   });
   const input = { color: colors.text, borderColor: colors.border, borderWidth: 1, borderRadius: 10, padding: 12 };
   const button = { backgroundColor: colors.accent, padding: 14, borderRadius: 12, alignItems: "center" };
-  const field = (value, change, placeholder, props = {}) => <TextInput style={input} value={value} onChangeText={change} placeholder={placeholder} placeholderTextColor={colors.muted} {...props} />;
-  return <Screen><View style={{ padding: 24, gap: 12 }}>
+  const field = (value, change, placeholder, props = {}) => <FormInput style={input} value={value} onChangeText={change} placeholder={placeholder} placeholderTextColor={colors.muted} {...props} />;
+  return <Screen><KeyboardForm contentContainerStyle={{ padding: 24, gap: 12 }}>
     <Text style={{ color: colors.text, fontSize: 26, fontWeight: "800" }}>Reset password</Text>
     {step === "email" && field(email, setEmail, "Email", { keyboardType: "email-address", autoCapitalize: "none" })}
     {step === "code" && <><Text style={{ color: colors.muted }}>If an account exists, a code was sent. It expires in 10 minutes.</Text>{field(code, v => setCode(v.replace(/\D/g, "")), "Six-digit code", { keyboardType: "number-pad", maxLength: 6 })}</>}
@@ -45,5 +46,5 @@ export default function ForgotPassword() {
       <TouchableOpacity style={button} disabled={busy} onPress={submit}>{busy ? <ActivityIndicator /> : <Text style={{ color: colors.accentText }}>{step === "email" ? "Send code" : step === "code" ? "Verify code" : "Update password"}</Text>}</TouchableOpacity>}
     {step === "code" && <TouchableOpacity disabled={busy || remaining > 0} onPress={() => run(send)}><Text style={{ color: colors.accent }}>Resend {remaining ? `(${remaining}s)` : "code"}</Text></TouchableOpacity>}
     <TouchableOpacity onPress={() => router.replace("/login")}><Text style={{ color: colors.accent }}>Back to login</Text></TouchableOpacity>
-  </View></Screen>;
+  </KeyboardForm></Screen>;
 }

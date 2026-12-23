@@ -17,6 +17,8 @@ export default function TabsLayout() {
 
   return (
     <Tabs
+      // Back returns to the tab you came from (the default jumps to Home).
+      backBehavior="history"
       screenOptions={({ route }) => ({
         headerStyle: { backgroundColor: colors.bg },
         headerTintColor: colors.text,

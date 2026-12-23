@@ -78,3 +78,9 @@ test('Playground cannot open the removed Projects sheet', () => {
   assert.doesNotMatch(read('components/playground/Ide.jsx'), /ProjectsSheet|setProjects\(|label: "Projects"/);
   assert.doesNotMatch(read('components/playground/FileExplorer.jsx'), /onProjects|accessibilityLabel="Projects"/);
 });
+
+test('Back returns to the previous tab, and closes the Playground explorer first', () => {
+  assert.match(read('app/(tabs)/_layout.jsx'), /backBehavior="history"/);
+  const ide = read('components/playground/Ide.jsx');
+  assert.match(ide, /if \(!drawer\) return undefined;\s+const sub = BackHandler\.addEventListener/);
+});

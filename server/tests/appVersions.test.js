@@ -3,15 +3,38 @@ import assert from 'node:assert/strict';
 import { writeFile, mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { execFileSync } from 'child_process';
+
 import { compareDesc, inspectApk } from '../src/utils/apk.js';
 import AppVersion from '../src/models/AppVersion.js';
 import { publish } from '../src/controllers/appVersionController.js';
 
+// Small uncompressed ZIP fixture, portable across operating systems.
+function testApkZip() {
+  const name = Buffer.from('AndroidManifest.xml');
+  const data = Buffer.from('x');
+  let crc = 0xffffffff;
+  for (const byte of data) {
+    crc ^= byte;
+    for (let i = 0; i < 8; i++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+  }
+  crc = (crc ^ 0xffffffff) >>> 0;
+  const local = Buffer.alloc(30);
+  local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4);
+  local.writeUInt32LE(crc, 14); local.writeUInt32LE(data.length, 18);
+  local.writeUInt32LE(data.length, 22); local.writeUInt16LE(name.length, 26);
+  const central = Buffer.alloc(46);
+  central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4);
+  local.copy(central, 6, 4, 30);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10);
+  end.writeUInt32LE(central.length + name.length, 12);
+  end.writeUInt32LE(local.length + name.length + data.length, 16);
+  return Buffer.concat([local, name, data, central, name, end]);
+}
+
 const makeApk = async () => {
   const dir = await mkdtemp(join(tmpdir(), 'apk-'));
-  await writeFile(join(dir, 'AndroidManifest.xml'), 'x');
-  execFileSync('zip', ['-q', 'a.apk', 'AndroidManifest.xml'], { cwd: dir });
+  await writeFile(join(dir, 'a.apk'), testApkZip());
   return join(dir, 'a.apk');
 };
 

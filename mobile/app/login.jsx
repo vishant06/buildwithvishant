@@ -115,6 +115,7 @@ export default function Login() {
           {loading ? <ActivityIndicator color={colors.accentText} /> : <Text style={styles.buttonText}>Log in</Text>}
         </TouchableOpacity>
 
+        <Link href="/forgot-password" style={styles.link}><Text style={styles.linkText}>Forgot password?</Text></Link>
         <Link href="/signup" style={styles.link}>
           <Text style={styles.linkText}>Don't have an account? Sign up</Text>
         </Link>

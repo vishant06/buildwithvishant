@@ -35,6 +35,26 @@ test('the tab bar has the five expected tabs, with the profile photo as the Prof
   assert.doesNotMatch(avatar, /https?:\/\//, 'no hardcoded image URL');
 });
 
+test('Expo Router has exactly five bottom routes and no nested tab navigator', () => {
+  const layout = read('app/(tabs)/_layout.jsx');
+  // Expo Router also registers files in the tab directory automatically.
+  assert.deepEqual(readdirSync(join(root, 'app/(tabs)')).sort(), [
+    '_layout.jsx', 'ai.jsx', 'index.jsx', 'notes.jsx', 'playground.jsx', 'profile.jsx',
+  ]);
+  const screens = [...layout.matchAll(/<Tabs\.Screen name="(\w+)" options=\{\{ title: "([^"]+)"/g)]
+    .map(([, name, title]) => [name, title]);
+  assert.deepEqual(screens, [
+    ['index', 'Home'], ['notes', 'Notes'], ['playground', 'Playground'],
+    ['ai', 'AI'], ['profile', 'Profile'],
+  ]);
+  const icons = layout.match(/const ICONS = \{([\s\S]*?)\};/)[1];
+  assert.deepEqual([...icons.matchAll(/(\w+):\s*"([^"]+)"/g)].map(([, key]) => key),
+    ['index', 'notes', 'playground', 'ai']);
+  const navigators = walk('app').filter(file => /\.(jsx?|tsx?)$/.test(file) &&
+    /<Tabs\b|createBottomTabNavigator|<NativeTabs\b|<TabList\b|<TabTrigger\b/.test(read(file)));
+  assert.deepEqual(navigators, ['app/(tabs)/_layout.jsx']);
+});
+
 test('the upload screen is registered and reachable from Community Notes', () => {
   assert.ok(existsSync(join(root, 'app/upload-notes.jsx')));
   assert.match(read('app/_layout.jsx'), /name="upload-notes"/);

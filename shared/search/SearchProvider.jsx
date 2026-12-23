@@ -6,7 +6,6 @@ import {
   Code,
   CornerDownLeft,
   FileText,
-  FolderGit2,
   Globe,
   Loader2,
   Moon,
@@ -51,13 +50,12 @@ export const shortcutLabel = () => (isMac() ? '⌘K' : 'Ctrl K');
 const PAGES = [
   { key: 'page-home', label: 'Home', hint: 'Main site', icon: Globe, main: '/' },
   { key: 'page-notes', label: 'Notes', hint: 'All notes', icon: BookOpen, main: '/notes' },
-  { key: 'page-projects', label: 'Projects', hint: 'Things I have built', icon: FolderGit2, main: '/projects' },
   { key: 'page-skills', label: 'Skills', hint: 'Tech stack', icon: FileText, main: '/skills' },
   { key: 'page-resume', label: 'Resume', hint: 'Experience and education', icon: UserRound, main: '/resume' },
 ];
 
-const GROUP_ORDER = ['Notes', 'Projects', 'Pages', 'Actions'];
-const GROUP_ICON = { Notes: BookOpen, Projects: FolderGit2, Pages: FileText, Actions: Code };
+const GROUP_ORDER = ['Notes', 'Pages', 'Actions'];
+const GROUP_ICON = { Notes: BookOpen, Pages: FileText, Actions: Code };
 
 export function SearchProvider({ children, app = 'main', onNavigateMain }) {
   const [open, setOpen] = useState(false);
@@ -169,13 +167,6 @@ function SearchPalette({ app, onClose, onNavigateMain }) {
         hint: [note.category, note.difficulty].filter(Boolean).join(' · '),
         icon: BookOpen,
         main: `/notes/${note.slug}`,
-      })),
-      Projects: remote.projects.map((project) => ({
-        key: `project-${project.id}`,
-        label: project.title,
-        hint: project.technologies.slice(0, 3).join(' · '),
-        icon: FolderGit2,
-        main: `/projects#${project.id}`,
       })),
       Pages: PAGES.filter(matches),
       Actions: actions.filter(matches),

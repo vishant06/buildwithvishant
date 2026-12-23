@@ -48,7 +48,6 @@ export const AuthProvider = ({ children }) => {
       options = { method: 'POST', body: JSON.stringify(rest) };
     }
     const data = await request('/auth/signup', options);
-    start(data.token, data.user);
     return data;
   };
 

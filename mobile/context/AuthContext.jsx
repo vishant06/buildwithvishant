@@ -40,9 +40,7 @@ export function AuthProvider({ children }) {
 
   const signup = async (payload) => {
     const data = await authApi.signup(payload);
-    await tokenStore.set(data.token);
-    setUser(data.user);
-    return data.user;
+    return data;
   };
 
   // Used after a successful OAuth round-trip, where the token/user already

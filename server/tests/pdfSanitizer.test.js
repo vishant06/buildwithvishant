@@ -156,7 +156,7 @@ test('a PDF that still contains active content after cleaning is refused, never 
   await assert.rejects(sanitizePdf(await F.smuggledScriptPdf()), (error) => error instanceof PdfRejected && error.status === 422 && /active content/.test(error.message));
 });
 
-test('Ghostscript failing: auto mode falls back to the built-in rebuilder; strict mode refuses', async () => {
+test('Ghostscript failing: auto mode falls back to the built-in rebuilder; strict mode refuses', { skip: process.platform === 'win32' && 'Uses a POSIX shell executable' }, async () => {
   process.env.GS_PATH = scriptFile('echo "Error: /undefined in garbage" >&2; exit 1');
   process.env.PDF_SANITIZER = 'auto';
   const result = await sanitizePdf(await F.formWithScriptsPdf());
@@ -167,7 +167,7 @@ test('Ghostscript failing: auto mode falls back to the built-in rebuilder; stric
   await assert.rejects(sanitizePdf(await F.normalPdf()), (error) => error.status === 422 && /could not safely process/.test(error.message));
 });
 
-test('no single tool is trusted: a "Ghostscript" that copies the file unchanged still yields a clean result', async () => {
+test('no single tool is trusted: a "Ghostscript" that copies the file unchanged still yields a clean result', { skip: process.platform === 'win32' && 'Uses a POSIX shell executable' }, async () => {
   process.env.GS_PATH = scriptFile('for last; do :; done; for a in "$@"; do case "$a" in -sOutputFile=*) out="${a#-sOutputFile=}";; esac; done; cp "$last" "$out"');
   process.env.PDF_SANITIZER = 'ghostscript';
   const original = await F.formWithScriptsPdf();
@@ -177,7 +177,7 @@ test('no single tool is trusted: a "Ghostscript" that copies the file unchanged 
   assert.doesNotMatch(asString(result.buffer), /app\.alert/);
 });
 
-test('a Ghostscript that hangs is killed after the timeout and its temp files are removed', async () => {
+test('a Ghostscript that hangs is killed after the timeout and its temp files are removed', { skip: process.platform === 'win32' && 'Uses a POSIX shell executable' }, async () => {
   const before = leftovers().length;
   process.env.GS_PATH = scriptFile('exec sleep 30');
   process.env.PDF_SANITIZER = 'ghostscript';
@@ -203,7 +203,7 @@ test('auto mode without Ghostscript still sanitizes (built-in rebuilder)', async
   assert.doesNotMatch(asString(result.buffer), /tool\.exe/);
 });
 
-test('uploads are processed a few at a time and all complete', async () => {
+test('uploads are processed a few at a time and all complete', { skip: process.platform === 'win32' && 'Uses a POSIX shell executable' }, async () => {
   process.env.PDF_SANITIZE_CONCURRENCY = '1';
   const files = await Promise.all([F.normalPdf(), F.formWithScriptsPdf(), F.attachmentPdf(), F.launchPdf(), F.complexPdf(), F.scannedPdf()]);
   const results = await Promise.all(files.map((file) => sanitizePdf(file)));
@@ -212,7 +212,7 @@ test('uploads are processed a few at a time and all complete', async () => {
   assert.equal(leftovers().length, 0);
 });
 
-test('Ghostscript runs without the server\'s secrets in its environment', async () => {
+test('Ghostscript runs without the server\'s secrets in its environment', { skip: process.platform === 'win32' && 'Uses a POSIX shell executable' }, async () => {
   process.env.SECRET_FOR_TEST = 'do-not-leak';
   process.env.GS_PATH = scriptFile('env > "$TMPDIR/env.txt"; cp "$TMPDIR/env.txt" /tmp/gs-env-dump.txt; exit 1');
   process.env.PDF_SANITIZER = 'auto';

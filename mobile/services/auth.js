@@ -16,10 +16,15 @@ export const signup = ({ name, username, email, password, avatar }) => {
     name: avatar.fileName || "avatar.jpg",
     type: avatar.mimeType || "image/jpeg",
   });
-  return request("/auth/signup", { method: "POST", body: form });
+  return request("/auth/signup", { method: "POST", body: form, timeoutMs: 60000 });
 };
 
 export const me = () => request("/auth/me");
 
 export const resendVerification = () =>
   request("/auth/resend-verification", { method: "POST" });
+
+export const verifySignup = (email, code) => request("/auth/signup/verify", { method: "POST", timeoutMs: 60000, body: JSON.stringify({ email, code }) });
+export const sendReset = email => request("/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) });
+export const verifyReset = (email, code) => request("/auth/forgot-password/verify", { method: "POST", timeoutMs: 60000, body: JSON.stringify({ email, code }) });
+export const finishReset = (email, resetToken, password) => request("/auth/forgot-password/reset", { method: "POST", body: JSON.stringify({ email, resetToken, password }) });

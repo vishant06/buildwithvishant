@@ -30,13 +30,24 @@ mock.module(new URL('../src/controllers/resumeController.js', import.meta.url).h
   }
 });
 
+mock.module(new URL('../src/controllers/adminController.js', import.meta.url).href, {
+  namedExports: { deleteUser: () => {}, stats: () => {}, updateUser: () => {}, updateUserRole: () => {}, users: () => {} }
+});
+mock.module(new URL('../src/controllers/projectController.js', import.meta.url).href, {
+  namedExports: Object.fromEntries(['createProject', 'deleteProject', 'getProjects', 'updateProject'].map(
+    name => [name, (_req, res) => res.json({ ok: true })]
+  ))
+});
+
 let server;
 let base;
 before(async () => {
   const { default: contactRoutes } = await import('../src/routes/contactRoutes.js');
   const { default: resumeRoutes } = await import('../src/routes/resumeRoutes.js');
+  const { default: adminRoutes } = await import('../src/routes/adminRoutes.js');
   const app = express();
   app.use(express.json());
+  app.use('/api/admin', adminRoutes);
   app.use('/api/contact', contactRoutes);
   app.use('/api/resume', resumeRoutes);
   // same shape as the real error handler: multer / validation errors carry a status
@@ -119,4 +130,13 @@ test('resume upload: even an administrator cannot upload a non-PDF', async () =>
 test('reading the latest resume stays public', async () => {
   const response = await fetch(`${base}/resume/latest`);
   assert.equal(response.status, 200);
+});
+
+test('portfolio management requires an administrator for every action', async () => {
+  for (const [method, path] of [['GET', '/portfolio'], ['POST', '/portfolio'], ['PUT', '/portfolio/id'], ['DELETE', '/portfolio/id']]) {
+    for (const [token, status] of [[undefined, 401], [sign('user'), 403], [sign('admin'), 200]]) {
+      const response = await fetch(base + '/admin' + path, { method, headers: auth(token) });
+      assert.equal(response.status, status, method + ' ' + path);
+    }
+  }
 });

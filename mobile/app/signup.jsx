@@ -1,9 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { Link, useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
-import ResendVerification from "../components/ResendVerification.jsx";
+import { verifySignup } from "../services/auth.js";
 import Screen from "../components/Screen.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useAppTheme } from "../context/ThemeContext.jsx";
@@ -13,7 +13,7 @@ import { prepareImageForUpload } from "../utils/image.js";
 
 export default function Signup() {
   const router = useRouter();
-  const { signup } = useAuth();
+  const { signup, applySession } = useAuth();
   const { colors } = useAppTheme();
   const styles = getStyles(colors);
 
@@ -24,6 +24,12 @@ export default function Signup() {
   const [oauthProvider, setOauthProvider] = useState(null);
   const [error, setError] = useState("");
   const [signedUp, setSignedUp] = useState(false);
+  const [otpStep, setOtpStep] = useState(false);
+  const [code, setCode] = useState("");
+  const [sent, setSent] = useState(0);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
+  const remaining = Math.max(0, Math.ceil((sent + 120000 - now) / 1000));
 
   const set = (key) => (value) => setForm((current) => ({ ...current, [key]: value }));
 
@@ -64,12 +70,25 @@ export default function Signup() {
     setError("");
     try {
       await signup({ name, username, email, password, avatar });
-      setSignedUp(true);
+      setSent(Date.now()); setOtpStep(true);
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
+  };
+
+  const verify = async () => {
+    setLoading(true); setError("");
+    try {
+      const data = await verifySignup(form.email, code);
+      setSignedUp(true); await applySession(data.token, data.user);
+    } catch (err) { setError(err.message); } finally { setLoading(false); }
+  };
+  const resend = async () => {
+    setLoading(true); setError("");
+    try { await signup({ ...form, avatar }); setSent(Date.now()); setCode(""); }
+    catch (err) { setError(err.message); } finally { setLoading(false); }
   };
 
   const withProvider = async (provider) => {
@@ -88,27 +107,23 @@ export default function Signup() {
     }
   };
 
-  if (signedUp) {
-    return (
-      <Screen>
-        <View style={styles.confirmWrap}>
-          <Text style={styles.title}>Check your inbox</Text>
-          <Text style={styles.subtitle}>
-            Your account has been created and you're signed in. We're sending a verification link to{" "}
-            <Text style={{ fontWeight: "800", color: colors.text }}>{form.email}</Text> — verifying it helps
-            keep your account secure. If it doesn't arrive within a few minutes, check your spam folder or resend it.
-          </Text>
-          <ResendVerification />
-          <TouchableOpacity style={styles.button} onPress={() => router.replace("/")}>
-            <Text style={styles.buttonText}>Continue to the app</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.oauthButton} onPress={() => router.replace("/profile")}>
-            <Text style={styles.oauthText}>Go to profile</Text>
-          </TouchableOpacity>
-        </View>
-      </Screen>
-    );
-  }
+  if (signedUp) return <Screen><View style={styles.confirmWrap}>
+    <Text style={styles.title}>Email verified</Text>
+    <TouchableOpacity style={styles.button} onPress={() => router.replace("/")}><Text style={styles.buttonText}>Continue to the app</Text></TouchableOpacity>
+  </View></Screen>;
+  if (otpStep) return <Screen><View style={styles.confirmWrap}>
+    <Text style={styles.title}>Verify your email</Text>
+    <Text style={styles.subtitle}>Enter the six-digit code sent to {form.email}. It expires in 10 minutes.</Text>
+    <TextInput style={styles.input} value={code} onChangeText={v => setCode(v.replace(/\D/g, ""))} keyboardType="number-pad" maxLength={6} placeholder="Verification code" placeholderTextColor={colors.muted} />
+    {error ? <Text style={styles.error}>{error}</Text> : null}
+    <TouchableOpacity style={styles.button} disabled={loading || code.length !== 6} onPress={verify}>
+      {loading ? <ActivityIndicator color={colors.accentText} /> : <Text style={styles.buttonText}>Verify and create account</Text>}
+    </TouchableOpacity>
+    <TouchableOpacity style={styles.oauthButton} disabled={loading || remaining > 0} onPress={resend}>
+      <Text style={styles.oauthText}>Resend {remaining ? `(${remaining}s)` : "code"}</Text>
+    </TouchableOpacity>
+    <TouchableOpacity onPress={() => { setOtpStep(false); setError(""); }}><Text style={styles.linkText}>Edit signup details</Text></TouchableOpacity>
+  </View></Screen>;
 
   return (
     <Screen>

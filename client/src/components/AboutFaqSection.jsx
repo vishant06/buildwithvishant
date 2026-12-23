@@ -43,11 +43,10 @@ const platformFeatures = [
     ),
   },
   {
-    title: 'Projects and resume',
+    title: 'Experience and resume',
     body: (
       <>
-        A running record of real <Link to="/projects">MERN stack projects</Link>{' '}
-        and an up-to-date <Link to="/resume">resume</Link>, so the platform
+        Explore the learning notes and an up-to-date <Link to="/resume">resume</Link>, so the platform
         also doubles as a transparent look at the software development work
         behind it.
       </>
@@ -153,7 +152,7 @@ export const aboutFaqItems = [
         code that applies it, and lean on the{' '}
         <Link to="/assistant">AI assistant</Link> when something isn&apos;t
         clicking. Over time, that practice turns into the kind of real{' '}
-        <Link to="/projects">coding projects</Link> that demonstrate actual
+        coding projects that demonstrate actual
         software development skill — not just familiarity with the theory.
       </p>
     ),

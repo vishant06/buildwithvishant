@@ -16,7 +16,7 @@ import { startFakePiston } from './helpers/fakePiston.js';
 import { makeModel } from './helpers/fakeDb.js';
 
 process.env.JWT_SECRET = 'flow-secret';
-const has = (command) => spawnSync(command, ['--version'], { encoding: 'utf8' }).status === 0 || spawnSync(command, ['-version'], { encoding: 'utf8' }).status === 0;
+const has = (command) => spawnSync(command, ['--version'], { encoding: 'utf8', timeout: 2000, windowsHide: true }).status === 0 || spawnSync(command, ['-version'], { encoding: 'utf8', timeout: 2000, windowsHide: true }).status === 0;
 const HAS = { python: has('python3'), node: has('node'), cpp: has('g++'), java: has('java') && has('javac') };
 
 // ---- accounts ------------------------------------------------------------------------------------------------------------

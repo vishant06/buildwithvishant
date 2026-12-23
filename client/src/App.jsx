@@ -5,7 +5,7 @@ import ProtectedRoute from './components/ProtectedRoute.jsx';
 import Education from './pages/Education.jsx';
 import Home from './pages/Home.jsx';
 import DownloadPage from './pages/Download.jsx';
-import Projects from './pages/Projects.jsx';
+import ForgotPassword from './pages/ForgotPassword.jsx';
 import Skills from './pages/Skills.jsx';
 import Dashboard from './pages/admin/Dashboard.jsx';
 import Login from './pages/admin/Login.jsx';
@@ -28,7 +28,7 @@ const App = () => (
       <Route path="/download" element={<DownloadPage />} />
       <Route path="/about" element={<Navigate to="/#about" replace />} />
       <Route path="/skills" element={<Skills />} />
-      <Route path="/projects" element={<Projects />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/education" element={<Education />} />
       <Route path="/contact" element={<Navigate to="/#contact" replace />} />
       <Route path="/resume" element={<Resume />} />

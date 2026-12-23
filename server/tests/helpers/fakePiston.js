@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 
 const run = (command, args, cwd, input) => {
   const started = Date.now();
-  const result = spawnSync(command, args, { cwd, input, encoding: 'utf8', timeout: 20_000 });
+  const result = spawnSync(command, args, { cwd, input, encoding: 'utf8', timeout: 20_000, windowsHide: true });
   return { stdout: result.stdout || '', stderr: result.stderr || '', code: result.status ?? 1, signal: result.signal || null, wall_time: Date.now() - started };
 };
 
@@ -38,7 +38,7 @@ export const startFakePiston = async () => {
           case 'javascript': outcome = run('node', [entry], dir, body.stdin); break;
           case 'c++': {
             compile = run('g++', ['-o', 'app', ...names.filter((n) => /\.(cpp|cc|cxx)$/.test(n))], dir);
-            if (compile.code === 0) outcome = run('./app', [], dir, body.stdin);
+            if (compile.code === 0) outcome = run(process.platform === 'win32' ? './app.exe' : './app', [], dir, body.stdin);
             break;
           }
           case 'java': {

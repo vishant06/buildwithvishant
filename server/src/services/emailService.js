@@ -1,50 +1,88 @@
-import nodemailer from 'nodemailer';
 
-const isSmtpConfigured = () =>
-  Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+const RESEND_API_URL = 'https://api.resend.com/emails';
 
-// Nodemailer's default connection/greeting timeouts are ~2 minutes each,
-// which leaves a request hanging for a long time before the caller ever
-// finds out delivery failed. 10s is generous for a real SMTP handshake but
-// fails fast when the port is unreachable (e.g. blocked outbound traffic).
-const getTransporter = () =>
-  nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: Number(process.env.SMTP_PORT || 587),
-    secure: Number(process.env.SMTP_PORT) === 465,
-    auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
-    connectionTimeout: 10000,
-    greetingTimeout: 10000,
-    socketTimeout: 10000
-  });
+const isEmailConfigured = () => {
+  return Boolean(
+    process.env.RESEND_API_KEY &&
+    process.env.EMAIL_FROM
+  );
+};
 
-const clientUrl = () => (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/$/, '');
+const clientUrl = () => {
+  return (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/$/, '');
+};
 
-/**
- * Sends the email-verification link for normal (email/password) signups.
- * OAuth users never go through this path since their provider already
- * verifies the email address.
- */
-export const sendVerificationEmail = async (user, rawToken) => {
-  if (!isSmtpConfigured()) {
-    console.warn('SMTP env vars missing; verification email not sent for', user.email);
-    return false;
+export const sendEmail = async ({ to, subject, text, html }) => {
+  if (!isEmailConfigured()) {
+    throw new Error('Resend email configuration is missing.');
   }
 
-  const expiresMinutes = Number(process.env.EMAIL_VERIFICATION_EXPIRES_MINUTES || 60);
-  const verifyLink = `${clientUrl()}/verify-email/${rawToken}`;
-  const transporter = getTransporter();
+  const response = await fetch(RESEND_API_URL, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      from: process.env.EMAIL_FROM,
+      to: Array.isArray(to) ? to : [to],
+      subject,
+      text,
+      ...(html ? { html } : {})
+    }),
+    signal: AbortSignal.timeout(15000)
+  });
 
-  await transporter.sendMail({
-    from: `"BuildWithVishant" <${process.env.SMTP_USER}>`,
+  const result = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    console.error('Resend API error:', response.status, result);
+    throw new Error(
+      result.message || `Email delivery failed (${response.status}).`
+    );
+  }
+
+  return result;
+};
+
+export const sendVerificationEmail = async (user, rawToken) => {
+  if (!isEmailConfigured()) {
+    throw new Error('Resend email configuration is missing.');
+  }
+
+  const expiresMinutes = Number(
+    process.env.EMAIL_VERIFICATION_EXPIRES_MINUTES || 60
+  );
+
+  const verifyLink = `${clientUrl()}/verify-email/${rawToken}`;
+
+  await sendEmail({
     to: user.email,
     subject: 'Verify your email address',
-    text: `Hi ${user.name},\n\nPlease verify your email address by visiting the link below:\n${verifyLink}\n\nThis link expires in ${expiresMinutes} minutes. If you did not create this account, you can safely ignore this email.`,
-    html: `<p>Hi ${user.name},</p><p>Please verify your email address by clicking the link below:</p><p><a href="${verifyLink}">Verify my email</a></p><p>This link expires in ${expiresMinutes} minutes.</p><p>If you did not create this account, you can safely ignore this email.</p>`
+    text: `Hi ${user.name},
+
+Please verify your email address by visiting the link below:
+
+${verifyLink}
+
+This link expires in ${expiresMinutes} minutes.
+If you did not create this account, you can safely ignore this email.`,
+    html: `
+      <p>Hi ${user.name},</p>
+      <p>Please verify your email address by clicking the link below:</p>
+      <p><a href="${verifyLink}">Verify my email</a></p>
+      <p>This link expires in ${expiresMinutes} minutes.</p>
+      <p>If you did not create this account, you can safely ignore this email.</p>
+    `
   });
 
   return true;
 };
 
-export { isSmtpConfigured, getTransporter };
-export default { sendVerificationEmail, isSmtpConfigured, getTransporter };
+export { isEmailConfigured };
+
+export default {
+  sendEmail,
+  sendVerificationEmail,
+  isEmailConfigured
+};
